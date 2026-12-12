@@ -37,6 +37,8 @@ When `<cli> atlas status --project <root>` does not exit 0, say "atlas unavailab
    Data side effects: a fixture, migration or one-off command that changes data other layers derive or cache (slugs,
    URLs, search index, cache pools, sitemap inputs) must invalidate or regenerate it itself (call the owning
    invalidator) or state why not (standard cron, TTL acceptable). Leaving it to a manual deploy step is a Risk.
+   Literal requirements: a new branch on an environment, website, client or mode name, or a per-variant copy, where a
+   config value or data row would do (`solutions/references/config-driven-design.md`) is a Risk.
 3. Plan drift. Compare the diff with `plan.md` and every risk in `architect-gate.md`: an extension point in the diff
    but not in the plan, a planned one replaced by another mechanism, a gate risk left unaddressed. Missing plan on an
    extension-point diff is a Risk.

@@ -30,7 +30,11 @@ else `/opt/projects/oro-skills/bin/aaxis-oro`.
    - Aaxis standard ways (solutions skill, references/aaxis/): entity config via `entity_configs.yml` +
      `AbstractSetEntityConfigs` with a version bump, Doctrine mapping via `entity_extend.yml`, a need the catalogue maps
      to an Aaxis bundle, external providers behind an interface and DI-tag registry.
-4. Root cause (process rule "Root cause before fix"): a defect plan without a `## Root cause` (evidence + layer), or
+4. Core logic + configuration (`solutions/references/config-driven-design.md`): a client requirement translated into
+   a code branch, an environment/website/client-name check or a per-variant copy where a config value (system config,
+   feature toggle, env parameter) or data row would do is a risk; so is the reverse, a setting with one known value, no
+   owner, or logic encoded in config (the reference's Limits).
+5. Root cause (process rule "Root cause before fix"): a defect plan without a `## Root cause` (evidence + layer), or
    whose change lands in a different layer without a user-approved workaround label, is a blocker.
 
 ## Output

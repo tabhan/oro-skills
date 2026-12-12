@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.8
+
+- Principle: core logic + configuration (data) driven design. New `solutions/references/config-driven-design.md` (checklist, e2e worked example, limits, sources: Twelve-Factor, Raymond, Fowler, Hadlow, Oro system config and feature toggle docs); the architect-gate and the aaxis reviewer lens flag requirements translated into code branches (and needless settings); `plan-rules.md` carries the rule.
+
 ## 0.29.7
 
 - Budget: the `e2e` skill gains a Budget section: after fixes re-run only the affected features (the full suite stays on demand), and say so before a long or token-heavy step (full suite, refresh/cache warm, a wave of agents), offering the lighter option.

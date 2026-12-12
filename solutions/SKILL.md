@@ -6,7 +6,8 @@ description: >-
   `decorates:`); standard-entity schema/index/unique/repository changes (`entity_extend.yml`); entity config on
   existing DBs (`entity_configs.yml`); enum fields; datagrids and report grids; migrations, jsonb, workflow data;
   storefront localization; PHPUnit stubs; cache invalidation, aliases, dev loop; asset busting; cron config fields;
-  external providers; Aaxis bundles (src/Aaxis); spikes and POC code.
+  external providers; Aaxis bundles (src/Aaxis); spikes and POC code; core logic + configuration driven design
+  (modes, environments, per-client variants as values, not code branches).
 ---
 
 # solutions
@@ -29,6 +30,7 @@ reference and the Oro doc page in the plan. Run `aaxis-oro atlas ...` first for 
 | Cache clear, aliases (`c`, `cc`, `ccw`), services.yml policy, cron config groups | `dev-loop/README.md` (aliases, cache-invalidation, system-config-groups) |
 | Assets rebuilt but browser serves old/blocked JS | `asset-cache-busting.md` |
 | File access, external providers, Aaxis independence, Oro precedent | `design-rules.md` |
+| A requirement adds a mode, environment, variant, website or domain layout; env/client checks in code; per-variant copies | `config-driven-design.md` |
 | Situation -> lever -> forbidden move table (CI, import, Backbone, workflow, DQL) | `decision-tables.md` |
 | Need an Aaxis bundle? (need -> bundle) | `aaxis/catalogue.md`, rules in `aaxis/rules.md` |
 | Spike, experiment, one-off | `poc-appbundle.md` |
