@@ -6,7 +6,7 @@ holds the why and the detail; open it when a rule is disputed or a reviewer need
 ## Ticket process
 
 - **Fast paths.** A command's fast path may skip extra documents, phase lists and their approvals; it never skips the
-  numbered steps: the push and Stop hooks read their evidence (`task check`, `review.md`), and the non-SMALL plan approval is the
+  numbered steps: the push and Stop hooks read their evidence (`task check`, `review.md`), and the plan approval is the
   person's.
 - **Step 2, design review.** A wrong design costs most on high-risk items, so only those get one fresh-context review.
   It advises the person who approves the plan instead of blocking, and is not repeated unless they ask. It is counted

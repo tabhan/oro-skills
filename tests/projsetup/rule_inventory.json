@@ -73,9 +73,9 @@
   "wait for their approval"
  ],
  "sha256": {
-  "process-rules": "2d56f44e94d489a4cd503a83a5ad9588f4eda41d2c9c97b812141c75be79bbd0",
+  "process-rules": "87b0d54a2d7abb97ee40d6f4b2b8edcd33f81589477fda710c28829e7a12b4b1",
   "review-rules": "537259005cc29d9a8bddf8b2bbe192edb67012e9af73f95f8b7146bd5dabadd7",
-  "plan-rules": "642f9595ca7bab1dedb4a9dcce3ac09a6f5a217a02ac652d70d28eb6294c5206"
+  "plan-rules": "2b3f192d6e38c00ec00bc63dfe58015cf4cca6aa99751fbc2b269b3185697e4f"
  },
  "sha256_note": "Byte-stable on purpose: the blocks sit in every session's cached prompt prefix, so an edit invalidates the cache. Change them deliberately, then refresh these hashes."
 }

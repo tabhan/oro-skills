@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.33.2
+
+- A plan with any high-risk item needs the person's approval, even when the change is SMALL.
+- `design_review` category values match medusa: `data-model` (was `module_or_table`), `core-override` (was `core_override`).
+- Run `aaxis-oro setup sync` to update the rule blocks.
+
 ## 0.33.1
 
 - The person approves the plan of non-SMALL changes only (`aaxis-oro task small` decides).
@@ -9,7 +15,7 @@
 ## 0.33.0
 
 - The architect gate is gone: no `architect-gate.md` verdict, no plan section hashes, no `task gate-diff`/`gate-record`, and neither commit nor `task check` asks for one. Old files are ignored; the two commands now only say they are retired.
-- New: plans carry `High-risk items: none` or the list; a high-risk plan gets one advisory review by `aaxis-oro:design-reviewer` (was `architect-gate`), and the person approves the plan of every non-SMALL change before implementation.
+- New: plans carry `High-risk items: none` or the list; a high-risk plan gets one advisory review by `aaxis-oro:design-reviewer` (was `architect-gate`), and the person approves the plan before implementation when the change is not SMALL or lists a high-risk item.
 - New telemetry event `design_review` (counts and category names only), recorded with `aaxis-oro task design-review`. The ingest service must accept it first, else it is dropped. Remove the review if after about 10 of them findings are basically never adopted.
 - Run `aaxis-oro setup sync` to update the rule blocks; until then old rule text still names the removed agent.
 

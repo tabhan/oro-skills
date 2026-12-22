@@ -2,7 +2,7 @@
 ## Ticket process
 
 Required for every ticket. These steps override any command's or workflow's "fast path": a fast path may skip extra
-documents, phase lists and their approvals, never the steps below (a non-SMALL change's plan approval in step 2 included). Rationale and detail: `aaxis-oro:solutions`
+documents, phase lists and their approvals, never the steps below (the plan approval of step 2, where it applies, included). Rationale and detail: `aaxis-oro:solutions`
 `process-rules-rationale.md`.
 
 1. `aaxis-oro task init <TICKET>` creates `.oro-ai/task/<TICKET>/` (`STATUS.md`, `plan.md`); keep `STATUS.md` current.
@@ -10,12 +10,12 @@ documents, phase lists and their approvals, never the steps below (a non-SMALL c
    config, layout, JS) with its sources (Extension design rules) and always carries `High-risk items: none` or the list:
    new module or table, migration, permissions/security, workflow, core service or route override, new dependency
    (configuration alone is not high-risk). If not `none`, dispatch `aaxis-oro:design-reviewer` once; it advises and gives
-   no verdict. Unless the change is SMALL (`aaxis-oro task small`
-   decides; before any code, judge the planned files by the same limits), show the person the plan with its findings and
-   wait for their approval before implementing; a SMALL change needs no approval (findings are still shown). A later big
+   no verdict. When the change is not SMALL (`aaxis-oro
+   task small` decides; before any code, judge the planned files by the same limits) or `High-risk items:` is not `none`,
+   show the person the plan, with any findings, and wait for their approval before implementing. A later big
    plan change is re-reviewed only if they ask. After they decide, record a review with `aaxis-oro task design-review
-   --high-risk <list> --findings <n> --adopted <n>` (list: `module_or_table`, `migration`, `security`, `workflow`,
-   `core_override`, `dependency`).
+   --high-risk <list> --findings <n> --adopted <n>` (list: `data-model`, `migration`, `security`, `workflow`,
+   `core-override`, `dependency`).
 3. Test-first Playwright-BDD e2e (`aaxis-oro:e2e`) for user-visible behaviour (UI, routes, API responses, emails,
    workflow/checkout, Twig/JS/SCSS, datagrids, shown translations): scenario written and seen red before the fix.
    Optional for pure backend refactors, DI/config wiring, internal services. Behat is deprecated; a unit test

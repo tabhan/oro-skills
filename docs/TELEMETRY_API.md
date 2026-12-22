@@ -64,7 +64,7 @@ Per-type `data`:
 | `session_end` | `{ "reason": string, "duration_s": int, "prompt_count": int, "tool_count": int }` |
 | `skill_used` | `{ "name": string }`  (e.g. `aaxis-oro:review`, `ticket-work`) |
 | `command_used` | `{ "name": string }`  (an `aaxis-oro <subcommand>` invocation, subcommand only, no args) |
-| `design_review` | `{ "high_risk": string[], "findings": int, "adopted": int }`  (one advisory design review, after the person decided; `high_risk`: `module_or_table`, `migration`, `security`, `workflow`, `core_override`, `dependency`) |
+| `design_review` | `{ "high_risk": string[], "findings": int, "adopted": int }`  (one advisory design review, after the person decided; `high_risk`: `data-model`, `migration`, `security`, `workflow`, `core-override`, `dependency`) |
 
 `design_review` needs server support: a server that does not list the type counts the event in `rejected` and drops it,
 and one that lists the type without these `data` keys ignores them.

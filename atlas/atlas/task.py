@@ -53,7 +53,7 @@ STALE_ACL = re.compile(r"#\[Acl|@Acl|isGranted|is_granted")
 STALE_EXEMPT = re.compile(r"^\.oro-ai/|\.md$|(?:^|/)(?:Tests|tests)/|/translations/")
 BASES = ("origin/develop", "develop", "origin/main", "main", "origin/master", "master")
 STATUS_STUB = "# %s status\n\nOne line per milestone (date, step, result).\n\n- [ ] plan written (plan.md)\n" \
-              "- [ ] design-reviewer (High-risk items not none); plan approved by the person (not SMALL)\n- [ ] e2e scenario red (user-visible changes; else n/a)\n- [ ] implementation green\n" \
+              "- [ ] design-reviewer (High-risk items not none); plan approved by the person (not SMALL, or high-risk)\n- [ ] e2e scenario red (user-visible changes; else n/a)\n- [ ] implementation green\n" \
               "- [ ] review check / verification\n"
 PLAN_STUB = "# %s plan\n\n## Root cause\n\nEvidence (file:line, log, reproduction), the layer it lives in (code / test / data / environment / " \
             "config / upstream) and why the change fixes that layer, not a symptom (process rule \"Root cause before " \
@@ -442,7 +442,7 @@ def timing_report(root, key):
 
 
 # Fixed category names of a design review (telemetry `design_review`), one per kind of high-risk item.
-RISK_CATEGORIES = ("module_or_table", "migration", "security", "workflow", "core_override", "dependency")
+RISK_CATEGORIES = ("data-model", "migration", "security", "workflow", "core-override", "dependency")
 # Removed with the architect gate; synced rule blocks of older projects still call them, so they succeed and do nothing.
 RETIRED = ("gate-diff", "gate-record")
 

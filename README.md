@@ -173,7 +173,7 @@ exists) on a branch whose name holds a ticket key (`[A-Z][A-Z0-9]+-<n>`); elsewh
   committed code, a `plan.md` whose `## Root cause` section is missing or empty (the stub's guidance prose alone counts
   as empty) prints a warning without changing the exit code; features write `n/a - feature`.
 - Plan approval: `plan.md` carries `High-risk items: none` or the list; a listed item gets one advisory
-  `design-reviewer` pass, and the person approves the plan of a non-SMALL change (`task small`) before implementation. No hook enforces it and there is no
+  `design-reviewer` pass, and the person approves the plan before implementation when the change is not SMALL (`task small`) or an item is listed. No hook enforces it and there is no
   verdict file; old `architect-gate.md` files are ignored, and `task gate-diff`/`gate-record` only say they are retired.
 - `aaxis-oro task small [KEY]` prints `SMALL` (exit 0) or `not SMALL: <reason>` (exit 1): at most 3 files outside
   `.oro-ai/`, no risk path or added `decorates:`/interceptor/ACL construct.
