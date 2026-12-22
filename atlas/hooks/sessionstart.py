@@ -2,7 +2,7 @@
 """SessionStart dispatcher: one process for what used to be five hooks, same order, same outputs.
 
 - source startup|resume: legacy cleanup, atlas index migration, version-change announcement, plugin auto-update (notice fallback).
-- source startup|resume|compact: atlas status line, always-tier notes.
+- source startup|resume|compact: atlas status line, missing git review hooks, always-tier notes.
 Each step's `decide(payload)` may return a SessionStart output; contexts are joined, never dropped. A failing step is
 skipped so a session can always start. `clear` is not registered, so it never reaches this script.
 """
@@ -14,7 +14,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 
 ONCE = ("sessionstart_legacy", "sessionstart_migrate", "sessionstart_version", "sessionstart_update")
-ALWAYS = ("sessionstart_atlas", "sessionstart_notes")
+ALWAYS = ("sessionstart_atlas", "sessionstart_githooks", "sessionstart_notes")
 
 
 def steps(source):

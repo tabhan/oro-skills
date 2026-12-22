@@ -79,25 +79,12 @@ class Base(unittest.TestCase):
 
 
 class DecideTest(Base):
-    def test_notifies_with_upgrade_commands_from_cache(self):
-        write(U.cache_path(), {"checked_at": 1_000_000.0, "ok": True, "latest": "0.28.6"})
-        msg = self.decide()["systemMessage"]
-        self.assertIn("0.28.6", msg)
-        self.assertIn("claude plugin marketplace update aaxis-oro && claude plugin update aaxis-oro@aaxis-oro", msg)
-        self.assertIn("./install.sh", msg)
-        self.assertNotIn("\n", msg)
-        self.assertEqual(self.calls, [])
-
-    def test_silent_when_equal_or_older(self):
-        write(U.cache_path(), {"checked_at": 1_000_000.0, "ok": True, "latest": "0.28.5"})
-        self.assertIsNone(self.decide())
-        write(U.cache_path(), {"checked_at": 1_000_000.0, "ok": True, "latest": "0.27.0"})
-        self.assertIsNone(self.decide())
-
-    def test_marketplace_clone_manifest_needs_no_network(self):
+    def test_silent_whatever_the_cache_or_the_clone_says(self):
+        for latest in ("0.28.6", "0.28.5", "0.27.0"):
+            write(U.cache_path(), {"checked_at": 1_000_000.0, "ok": True, "latest": latest})
+            self.assertIsNone(self.decide())
         write(os.path.join(self.clone, ".claude-plugin", "plugin.json"), {"version": "0.29.0"})
-        write(U.cache_path(), {"checked_at": 1_000_000.0, "ok": True, "latest": "0.28.5"})
-        self.assertIn("0.29.0", self.decide()["systemMessage"])
+        self.assertIsNone(self.decide())
         self.assertEqual(self.calls, [])
 
     def test_opt_out_env_skips_everything(self):
@@ -138,12 +125,12 @@ class SpawnTest(Base):
 
     def test_fresh_cache_does_not_spawn(self):
         write(U.cache_path(), {"checked_at": 1_000_000.0 - U.TTL + 60, "ok": True, "latest": "0.28.6"})
-        self.assertIn("0.28.6", self.decide()["systemMessage"])
+        self.assertIsNone(self.decide())
         self.assertEqual(self.calls, [])
 
-    def test_stale_cache_spawns_but_still_notifies_from_it(self):
+    def test_stale_cache_spawns(self):
         write(U.cache_path(), {"checked_at": 1_000_000.0 - U.TTL - 1, "ok": True, "latest": "0.28.6"})
-        self.assertIn("0.28.6", self.decide()["systemMessage"])
+        self.assertIsNone(self.decide())
         self.assertEqual(self.calls, ["spawn"])
 
     def test_failure_backs_off_one_hour(self):
@@ -199,7 +186,7 @@ class RefreshTest(Base):
         self.assertEqual(self.cache(), {"checked_at": 1_000_000.0, "ok": True, "latest": "0.28.6"})
         self.assertFalse(os.path.exists(U.lock_path()))
         self.assertEqual([f for f in os.listdir(os.path.dirname(U.cache_path())) if f.startswith(".aaxis")], [])
-        self.assertIn("0.28.6", self.decide()["systemMessage"])
+        self.assertIsNone(self.decide())
 
     def test_failures_are_silent_and_keep_known_latest(self):
         write(U.cache_path(), {"checked_at": 0, "ok": True, "latest": "0.28.6"})
@@ -278,12 +265,10 @@ class ProcessTest(Base):
         self.assertEqual((p.returncode, p.stdout), (0, ""))
         self.assertFalse(self.cache()["ok"])
 
-    def test_hook_main_prints_one_json_line_from_cache_without_spawning(self):
+    def test_hook_main_prints_nothing_from_a_newer_cache(self):
         write(U.cache_path(), {"checked_at": time.time(), "ok": True, "latest": "0.99.0"})
         p = self.run_hook()
-        self.assertEqual(p.returncode, 0)
-        self.assertEqual(p.stdout.count("\n"), 0)
-        self.assertIn("0.99.0", json.loads(p.stdout)["systemMessage"])
+        self.assertEqual((p.returncode, p.stdout, p.stderr), (0, "", ""))
 
     def test_garbage_stdin_exits_zero_silently(self):
         write(U.cache_path(), {"checked_at": time.time(), "ok": True, "latest": "0.1.0"})  # fresh: nothing spawned
@@ -325,7 +310,7 @@ class AutoUpdateBase(Base):
     def updater(self, to="0.29.0", ok=True):
         def update(installed, cwd, now):
             self.runs.append((installed, cwd))
-            return {"from": installed, "to": to if ok else installed, "ok": ok, "ts": now, "scopes": ["user"], "announced": False,
+            return {"from": installed, "to": to if ok else installed, "ok": ok, "ts": now, "scopes": ["user"],
                     **({} if ok else {"error": "boom"})}
         return update
 
@@ -337,35 +322,27 @@ class AutoUpdateBase(Base):
 class AutoUpdateDecideTest(AutoUpdateBase):
     def test_update_due_spawns_even_with_a_fresh_cache_and_stays_quiet(self):
         write(U.cache_path(), {"checked_at": 1_000_000.0, "ok": True, "latest": "0.29.0"})
-        self.assertIsNone(self.decide())  # the background update will handle it: no notice
+        self.assertIsNone(self.decide())  # the background update will handle it
         self.assertEqual(self.calls, ["spawn"])
 
-    def test_success_is_announced_once_with_restart_hint(self):
+    def test_success_is_silent_and_recorded(self):
         self.go(update=self.updater())
         self.assertEqual(self.cache()["update"]["to"], "0.29.0")
-        msg = self.decide(now=1_000_100.0)["systemMessage"]
-        self.assertEqual(msg, "[aaxis-oro] updated 0.28.5\u21920.29.0 (restart to apply)")
-        self.assertIsNone(self.decide(now=1_000_200.0))  # told once, no notice either: restart pending
-        self.assertEqual(self.calls, [])
+        self.assertIsNone(self.decide(now=1_000_100.0))
+        self.assertEqual(self.calls, [])  # restart pending: nothing more to do
 
-    def test_no_restart_hint_when_this_session_already_runs_the_new_version(self):
-        self.go(update=self.updater())
-        write(os.path.join(self.root, ".claude-plugin", "plugin.json"), {"version": "0.29.0"})
-        self.assertEqual(self.decide(now=1_000_100.0)["systemMessage"], "[aaxis-oro] updated 0.28.5\u21920.29.0")
-
-    def test_failed_update_falls_back_to_the_manual_notice_and_retries_after_an_hour(self):
+    def test_failed_update_is_silent_recorded_and_retried_after_an_hour(self):
         self.go(update=self.updater(ok=False))
-        self.assertFalse(self.cache()["ok"])
-        msg = self.decide(now=1_000_600.0)["systemMessage"]
-        self.assertIn("claude plugin marketplace update aaxis-oro", msg)
+        self.assertEqual((self.cache()["ok"], self.cache()["update"]["error"]), (False, "boom"))
+        self.assertIsNone(self.decide(now=1_000_600.0))
         self.assertEqual(self.calls, [])
-        self.decide(now=1_000_000.0 + U.RETRY + 1)
+        self.assertIsNone(self.decide(now=1_000_000.0 + U.RETRY + 1))
         self.assertEqual(self.calls, ["spawn"])
 
-    def test_opt_out_auto_update_keeps_the_notice_only(self):
+    def test_opt_out_auto_update_only_checks(self):
         os.environ["AAXIS_ORO_NO_AUTO_UPDATE"] = "1"
         write(U.cache_path(), {"checked_at": 1_000_000.0, "ok": True, "latest": "0.29.0"})
-        self.assertIn("0.29.0", self.decide()["systemMessage"])
+        self.assertIsNone(self.decide())
         self.assertEqual(self.calls, [])
         self.go(update=self.updater())
         self.assertEqual(self.runs, [])
@@ -384,18 +361,16 @@ class AutoUpdateDecideTest(AutoUpdateBase):
         self.assertIsNone(self.decide(payload={"agent_id": "a1"}))
         self.assertEqual(self.calls, [])
 
-    def test_missing_claude_binary_keeps_the_notice(self):
-        U.find_claude = lambda: None
+    def test_no_claude_binary_or_no_marketplace_install_is_silent(self):
         write(U.cache_path(), {"checked_at": 1_000_000.0, "ok": True, "latest": "0.29.0"})
-        self.assertIn("0.29.0", self.decide()["systemMessage"])
-        self.assertEqual(self.calls, [])
+        U.find_claude = lambda: None
+        self.assertIsNone(self.decide())
         self.go(update=self.updater())
         self.assertEqual(self.runs, [])
-
-    def test_no_marketplace_install_keeps_the_notice(self):
+        U.find_claude = lambda: "/stub/claude"
         os.remove(os.path.join(self.home, ".claude", "plugins", "installed_plugins.json"))
-        write(U.cache_path(), {"checked_at": 1_000_000.0, "ok": True, "latest": "0.29.0"})
-        self.assertIn("0.29.0", self.decide()["systemMessage"])
+        self.assertIsNone(self.decide())
+        self.assertEqual(self.calls, [])
 
 
 class AutoUpdateRefreshTest(AutoUpdateBase):
@@ -493,7 +468,7 @@ class DoUpdateTest(AutoUpdateBase):
 class StubClaudeProcessTest(AutoUpdateBase):
     """Real refresher process with a stub `claude` on PATH and a local git origin."""
 
-    def test_refresher_updates_through_the_stub_and_the_next_session_says_so(self):
+    def test_refresher_updates_through_the_stub_and_the_next_session_is_silent(self):
         origin = os.path.join(self.tmp.name, "origin")
         os.makedirs(origin)
         write(os.path.join(origin, ".claude-plugin", "plugin.json"), {"version": "0.29.0"})
@@ -528,7 +503,7 @@ class StubClaudeProcessTest(AutoUpdateBase):
         self.assertEqual(os.path.realpath(calls[2].split("|")[0]), os.path.realpath(self.proj))
         self.assertTrue(self.cache()["update"]["ok"])
         q = subprocess.run([sys.executable, script], input="{}", cwd=self.proj, env=env, capture_output=True, text=True, timeout=60)
-        self.assertEqual(json.loads(q.stdout)["systemMessage"], "[aaxis-oro] updated 0.28.5\u21920.29.0 (restart to apply)")
+        self.assertEqual((q.returncode, q.stdout, q.stderr), (0, "", ""))
 
 
 if __name__ == "__main__":

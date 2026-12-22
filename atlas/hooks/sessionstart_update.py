@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SessionStart hook: keeps the aaxis-oro plugin current, and says so in one line.
+"""SessionStart hook: keeps the aaxis-oro plugin current, silently.
 
 Native autoUpdate was spiked and rejected: Claude Code runs it only in an interactive session, after a random 0-10 minute
 delay on an unref'd timer, so short sessions and `-p` never update. This hook does the update itself, in the background.
@@ -10,11 +10,10 @@ When that cache is stale (6h after a success, 1h after a failure) or an update i
 refresher (this script with --refresh) and returns at once. The refresher does a depth-1 `git fetch` of the clone's own
 origin into a throwaway bare repo; when that is newer than the installed version and the plugin is installed through the
 marketplace, it runs `claude plugin marketplace update` then `claude plugin update --scope S` for the user scope and for
-the current project's local/project scope, and records {from,to,ok,ts,scopes} in the cache. The next session prints
-"updated X->Y (restart to apply)" once. Old version directories are never deleted. Without a `claude` binary, without a
-marketplace install, or after a failed update the plain upgrade notice (with the manual command) is shown instead, and
-the update is retried after 1h. A lock file keeps concurrent sessions from stacking refreshers. Skipped in subagents.
-Opt out: AAXIS_ORO_NO_AUTO_UPDATE=1 (notice only), AAXIS_ORO_NO_UPDATE_CHECK=1 (everything).
+the current project's local/project scope, and records {from,to,ok,ts,scopes} in the cache. The hook never prints anything:
+success, failure and "newer version known" are recorded in the cache file only, and a failure is retried after 1h.
+Old version directories are never deleted. A lock file keeps concurrent sessions from stacking refreshers. Skipped in
+subagents. Opt out: AAXIS_ORO_NO_AUTO_UPDATE=1 (check only), AAXIS_ORO_NO_UPDATE_CHECK=1 (everything).
 """
 import json
 import os
@@ -36,10 +35,6 @@ UPDATE_TIMEOUT = 120  # refresher: hard limit per `claude plugin ...` call
 PLUGIN_ID = NAME + "@" + NAME
 CONNECT_TIMEOUT = 10
 LOCK_TTL = 600  # a refresher lock older than this is stale (crashed refresher)
-NOTICE = ("[aaxis-oro] version %s is available (installed %s). Upgrade: `claude plugin marketplace update aaxis-oro && "
-          "claude plugin update aaxis-oro@aaxis-oro`, or run ./install.sh in your checkout.")
-
-
 def parse(version):
     """(major, minor, patch) from 'X.Y.Z' (a leading v and any -pre/+build suffix are ignored), else None."""
     m = re.match(r"^v?(\d+)\.(\d+)\.(\d+)", str(version or "").strip())
@@ -242,7 +237,7 @@ def claude_run(claude, args, cwd=None):
 
 def do_update(installed, cwd, now, run=claude_run, claude=None):
     """Refresh the marketplace clone, then update every applicable scope. Returns the state record; never raises."""
-    rec = {"from": installed, "to": installed, "ok": False, "ts": now, "scopes": [], "announced": False}
+    rec = {"from": installed, "to": installed, "ok": False, "ts": now, "scopes": []}
     claude = claude or find_claude()
     scopes = scopes_for(cwd)
     if not claude:
@@ -262,7 +257,7 @@ def do_update(installed, cwd, now, run=claude_run, claude=None):
         rec["to"], rec["ok"] = newest, newer(newest, installed)
         if not rec["ok"]:
             rec["error"] = "no newer version installed"
-    except Exception as exc:  # noqa: BLE001 - timeout, offline, auth: the notice takes over, retry later
+    except Exception as exc:  # noqa: BLE001 - timeout, offline, auth: recorded, retried later
         rec["error"] = str(exc)[:200]
     return rec
 
@@ -324,39 +319,18 @@ def maybe_spawn(cache, now, spawn, due):
             pass
 
 
-def announce(cache, installed):
-    """One line for an update the background refresher finished and this user has not been told about yet."""
-    upd = cache.get("update") or {}
-    if not (upd.get("ok") and not upd.get("announced") and parse(upd.get("to"))):
-        return None
-    cache["update"] = dict(upd, announced=True)
-    write_cache(cache)
-    tail = " (restart to apply)" if newer(upd["to"], installed) else ""
-    return "[aaxis-oro] updated %s\u2192%s%s" % (upd.get("from"), upd["to"], tail)
-
-
 def decide(payload, root=ROOT, now=None, spawn=spawn_refresher):
     if os.environ.get("AAXIS_ORO_NO_UPDATE_CHECK"):
         return None
     payload = payload if isinstance(payload, dict) else {}
     if payload.get("source") == "compact" or payload.get("agent_id"):
-        return None  # compact and subagents: nothing to say, nothing to start
+        return None  # compact and subagents: nothing to start
     installed = manifest_version(os.path.join(root, ".claude-plugin", "plugin.json"))
     if parse(installed) is None:
         return None
     now = time.time() if now is None else now
     cache = read_json(cache_path())
-    auto = can_auto_update()
-    latest = known_latest(cache)
-    maybe_spawn(cache, now, spawn, auto and update_due(cache, latest, installed, now))
-    if auto:
-        said = announce(cache, installed)
-        if said:
-            return {"systemMessage": said}
-    upd = cache.get("update") or {}
-    updating = auto and not (upd and not upd.get("ok"))  # a failed attempt hands over to the manual notice
-    if latest and newer(latest, installed) and not updating:
-        return {"systemMessage": NOTICE % (latest, installed)}
+    maybe_spawn(cache, now, spawn, can_auto_update() and update_due(cache, known_latest(cache), installed, now))
     return None
 
 
@@ -368,13 +342,10 @@ def main():
         except Exception:  # noqa: BLE001
             pass
         return 0
-    out = None
     try:
-        out = decide(json.load(sys.stdin))
+        decide(json.load(sys.stdin))
     except Exception:  # noqa: BLE001 - never block a session
         pass
-    if out:
-        sys.stdout.write(json.dumps(out))
     return 0
 
 

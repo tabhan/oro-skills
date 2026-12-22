@@ -62,7 +62,8 @@ non-local public gaufrette adapter, `public/media/js/*_routes.json` and `transla
 ## Scripts
 
 All live in `scripts/local-env/`, read `<project>/.oro-ai/local-env/env.yml` and accept `--project P`, `--dry-run`,
-`--verbose` (`--json` where noted). Any other argument, or an option without its value, exits 64 before anything runs.
+`--verbose` (`--json` where noted). Any other argument, or an option without its value, exits 64 before anything runs (`switch` takes only the project
+name or `--install`).
 Output is one line per phase; detail goes to
 `<project>/.oro-ai/local-env/logs/<script>-<ts>.log` (last 10 kept per script).
 

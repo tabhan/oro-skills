@@ -147,44 +147,48 @@ class CitationTest(ReviewBase):
         self.assertNotIn("oro_foo.tag has no hit", p.stdout)
 
 
-class HookTest(ReviewBase):
-    def commit_hook(self, cmd="git commit -m x"):
-        return run("pretooluse_bash.py", {"session_id": "s", "tool_name": "Bash", "cwd": self.root, "tool_input": {"command": cmd}}, self.home)[1]
+class GitHookRunnerTest(ReviewBase):
+    """`review hook <name>` as the git hooks call it: 0 pass, 20 deny."""
+
+    def hook(self, name="pre-commit", *args, env=None):
+        return subprocess.run([sys.executable, EXE, "review", "hook", name, "--", *args], cwd=self.root, capture_output=True, text=True,
+                              env=dict(os.environ, HOME=self.home, **(env or {})))
 
     def test_commit_denied_on_deny_finding_and_silent_when_clean(self):
-        self.assertIsNone(self.commit_hook())
+        p = self.hook()
+        self.assertEqual((p.returncode, p.stderr), (0, ""))
         self.write("src/Aaxis/Bundle/AppBundle/X.php", "<?php\n")
         self.git("add", "-f", "src")
-        out = self.commit_hook()
-        self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")
+        p = self.hook()
+        self.assertEqual(p.returncode, 20)
+        self.assertIn("review-no-appbundle", p.stderr)
+        p = self.hook(env={"ORO_ATLAS_ENFORCE": "0"})
+        self.assertEqual(p.returncode, 0)
+        self.assertIn("review-no-appbundle", p.stderr)
 
-    def test_warning_only_adds_context(self):
+    def test_warning_only_passes_with_text(self):
         self.write("src/Foo/B.php", "<?php\nunlink('/data/x');\n")
         self.git("add", "src")
-        out = self.commit_hook("cd . && git commit -m x")
-        self.assertNotIn("permissionDecision", out["hookSpecificOutput"])
-        self.assertIn("review-direct-io", out["hookSpecificOutput"]["additionalContext"])
+        p = self.hook()
+        self.assertEqual(p.returncode, 0)
+        self.assertIn("review-direct-io", p.stderr)
 
-    def test_appbundle_only_in_commit_message_not_rest_of_command(self):
-        self.write("src/Foo/A.php", "<?php\nclass A {}\n")
-        self.git("add", "src")
-        self.assertIsNone(self.commit_hook("ls src/Aaxis/Bundle/AppBundle/ && git commit -m ok"))
-        self.assertIsNone(self.commit_hook("git commit -m ok && echo AppBundle/"))
-        out = self.commit_hook("git commit -m 'touch AppBundle/ stuff'")
-        self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")
-        self.write("msg.txt", "touch AppBundle/ stuff\n")
-        out = self.commit_hook("git commit -F msg.txt")
-        self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")
+    def test_appbundle_in_commit_message_but_not_in_comments_or_scissors(self):
+        for text, code in (("touch AppBundle/ stuff\n", 20), ("ok\n# new file: AppBundle/x\n", 0),
+                           ("ok\n# ------------------------ >8 ------------------------\ndiff AppBundle/x\n", 0)):
+            self.write("msg.txt", text)
+            self.assertEqual(self.hook("commit-msg", "msg.txt").returncode, code, text)
+        self.write("msg.txt", "AppBundle/\n")
+        self.assertEqual(self.hook("commit-msg", "msg.txt", env={"ORO_ATLAS_ENFORCE": "0"}).returncode, 0)
 
     def test_large_diff_skips_checks_with_one_line(self):
         for i in range(301):
             self.write("src/Foo/F%d.php" % i, "<?php\n")
         self.write("src/Aaxis/Bundle/AppBundle/X.php", "<?php\n")
         self.git("add", "-f", "src")
-        out = self.commit_hook()
-        text = out["hookSpecificOutput"]["additionalContext"]
-        self.assertNotIn("permissionDecision", out["hookSpecificOutput"])
-        self.assertIn("review check skipped (302 files); run: aaxis-oro review check --staged", text)
+        p = self.hook()
+        self.assertEqual(p.returncode, 0)
+        self.assertIn("review check skipped (302 files); run: aaxis-oro review check --staged", p.stderr)
         self.assertEqual(self.check().returncode, 1)
 
     def test_log_dir_is_self_ignoring_when_oro_ai_is_tracked(self):
@@ -199,11 +203,6 @@ class HookTest(ReviewBase):
         self.assertEqual(open(os.path.join(self.root, ".oro-ai", "review", ".gitignore")).read(), "*\n")
         status = subprocess.run(["git", "-C", self.root, "status", "--porcelain", "--", ".oro-ai/review"], capture_output=True, text=True).stdout
         self.assertEqual(status, "")
-
-    def test_non_commit_commands_skip(self):
-        self.write("src/Aaxis/Bundle/AppBundle/X.php", "<?php\n")
-        self.git("add", "-f", "src")
-        self.assertIsNone(self.commit_hook("git status"))
 
 
 if __name__ == "__main__":
@@ -419,9 +418,9 @@ class TicketBranchBase(ReviewBase):
         return subprocess.run([sys.executable, EXE, "task", "check"], cwd=self.root, capture_output=True, text=True,
                               env=dict(os.environ, HOME=self.home, **(env or {})))
 
-    def push(self, cmd="git push -u origin HEAD", env=None):
-        return run("pretooluse_bash.py", {"session_id": "s", "tool_name": "Bash", "cwd": self.root, "tool_input": {"command": cmd}},
-                   self.home, env)[1]
+    def push(self, env=None):
+        return subprocess.run([sys.executable, EXE, "review", "hook", "pre-push", "--", "origin", "url"], cwd=self.root,
+                              capture_output=True, text=True, env=dict(os.environ, HOME=self.home, **(env or {})))
 
 
 class SupplementaryReviewTest(TicketBranchBase):
@@ -545,35 +544,34 @@ class SupplementaryReviewTest(TicketBranchBase):
                 self.assertNotIn("Root cause' section", p.stdout)
 
     def test_push_denied_without_review_allowed_with_fresh_or_skipped(self):
-        out = self.push()
-        self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")
-        self.assertIn("review-ticket-push", out["hookSpecificOutput"]["permissionDecisionReason"])
+        p = self.push()
+        self.assertEqual(p.returncode, 20)
+        self.assertIn("review-ticket-push", p.stderr)
         self.review("Verdict: skipped - docs only\n")
-        self.assertIsNone(self.push("cd . && git push"))
+        self.assertEqual(self.push().returncode, 0)
         self.review("Verdict: approved\nRange: %s..%s\n" % (self.sha("HEAD~1"), self.sha()))
-        self.assertIsNone(self.push())
-        self.assertIsNone(self.push("git status"))
+        self.assertEqual((self.push().returncode, self.push().stderr), (0, ""))
 
     def test_in_progress_is_not_approved_for_push_or_task_check(self):
         from datetime import datetime, timezone
         now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         self.review("Verdict: in-progress\nRange: %s..%s\nStarted: %s\n" % (self.sha("HEAD~1"), self.sha(), now))
-        out = self.push()
-        self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")
-        self.assertIn("review in progress", out["hookSpecificOutput"]["permissionDecisionReason"])
+        p = self.push()
+        self.assertEqual(p.returncode, 20)
+        self.assertIn("review in progress", p.stderr)
         p = self.task_check()
         self.assertEqual(p.returncode, 1)
         self.assertIn("review in progress", p.stdout)
 
     def test_push_override_warns_and_non_setup_or_non_ticket_is_noop(self):
-        out = self.push(env={"ORO_ATLAS_ENFORCE": "0"})
-        self.assertNotIn("permissionDecision", out["hookSpecificOutput"])
-        self.assertIn("review-ticket-push", out["hookSpecificOutput"]["additionalContext"])
+        p = self.push(env={"ORO_ATLAS_ENFORCE": "0"})
+        self.assertEqual(p.returncode, 0)
+        self.assertIn("review-ticket-push", p.stderr)
         os.remove(os.path.join(self.root, ".oro-ai", "config.json"))
-        self.assertIsNone(self.push())
+        self.assertEqual(self.push().returncode, 0)
         self.write(".oro-ai/config.json", "{}\n")
         self.git("checkout", "-qb", "chore/cleanup")
-        self.assertIsNone(self.push())
+        self.assertEqual(self.push().returncode, 0)
 
 
 class StopReviewGateTest(TicketBranchBase):

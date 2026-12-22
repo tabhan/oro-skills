@@ -640,6 +640,35 @@ class Arguments(Base):
             self.assertIn(p.returncode, (0, 10), (script, args, p.stdout + p.stderr))
 
 
+class SwitchArguments(unittest.TestCase):
+    """`env switch` runs sudo: anything but one project name or --install is refused before it does anything."""
+
+    def run_switch(self, script, *args):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        for name in ("sudo", "docker", "supervisorctl"):
+            write(os.path.join(tmp, name), "#!/bin/sh\necho ran >> %s/log\n" % tmp)
+            os.chmod(os.path.join(tmp, name), 0o755)
+        env = dict(os.environ, PATH=tmp + os.pathsep + os.environ["PATH"], CLAUDECODE="1")
+        p = subprocess.run([os.path.join(SCRIPTS, script), *args], capture_output=True, text=True, env=env)
+        self.assertFalse(os.path.exists(os.path.join(tmp, "log")))
+        return p
+
+    def test_refused(self):
+        for script in ("switch.sh", "oro-project"):
+            for args in (("p", "--dryrun"), ("p", "--dry-run"), ("--dry-run",), ("--dryrun",), ("p", "q"), ("--install", "x"), ()):
+                p = self.run_switch(script, *args)
+                self.assertEqual(p.returncode, 64, (script, args, p.stdout + p.stderr))
+                self.assertIn("usage:", p.stderr)
+                self.assertNotIn("SUDO-NEEDED", p.stdout)
+
+    def test_accepted(self):
+        self.assertEqual(self.run_switch("switch.sh", "--install").returncode, 10)
+        self.assertEqual(self.run_switch("oro-project", "--install").returncode, 10)
+        self.assertIn("doesn't exist", self.run_switch("switch.sh", "no-such-project-xyz").stderr)
+        self.assertEqual(self.run_switch("switch.sh", "--help").returncode, 0)
+
+
 class Syntax(unittest.TestCase):
     def test_bash_scripts_parse(self):
         names = [n for n in os.listdir(SCRIPTS) if n.endswith(".sh") or n in ("test.sh", "switch.sh", "oro-project", "refresh.sh")]

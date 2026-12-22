@@ -111,7 +111,7 @@ class PrecommitTest(RepoCase):
         self.put(".eslintrc.yml", "")
         self.assertEqual([s[0] for s in precommit.steps(self.d)], ["eslint"])
         self.put(".oro-ai/config.json", json.dumps({"precommit": {"skip": ["eslint"], "atlas": True}}))
-        self.assertEqual([s[0] for s in precommit.steps(self.d)], ["atlas"])
+        self.assertEqual(precommit.steps(self.d), [])  # the review check is its own hook; "atlas" adds no second run
 
     def test_render_yamllint_wrapper_and_node_prefix(self):
         self.put("bitbucket-pipelines.yml", BITBUCKET)

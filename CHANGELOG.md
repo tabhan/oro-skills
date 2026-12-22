@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.30.0
+
+- The review checks run from git hooks (`pre-commit`, `commit-msg`, `pre-push`), not from a regex on Claude's command text, which ordinary forms slipped past (`FOO=1 git push`, `/usr/bin/git`, `git commit -am`, a newline before `git`). Run `aaxis-oro setup sync` (or `setup hooks`) in each project; until then nothing checks commits and pushes, and session start says so. Existing hooks are chained, never replaced; a broken or missing plugin only warns. Pushes from a human shell are now gated too. Remove with `setup hooks --uninstall`.
+- The Claude Bash hook now only denies what git hooks cannot: `--no-verify`, `commit -n`, changing `core.hooksPath`, and setting `ORO_ATLAS_ENFORCE`.
+- The managed static pre-commit no longer replaces husky or shared (outside the repository) hooks, and drops the `precommit.atlas` step so checks do not run twice.
+- The plugin self-update is silent: no `updated X->Y` line and no `version X is available` notice, also on failure (retried after 1h, recorded in `~/.claude/aaxis-oro-update-check.json`). Opt-out variables unchanged.
+- Fix: `aaxis-oro env switch` ignored unknown arguments (`switch <project> --dryrun` performed a real switch); it now exits 64.
+
 ## 0.29.9
 
 - Fix: local-env scripts no longer ignore arguments they do not know (`reset.sh --dryrun` ran a real reset). Each script declares its flags, value options and positional count; anything else, or a missing value, prints usage, exits 64 and does nothing. `--json` is accepted by `check` only.

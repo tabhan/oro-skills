@@ -11,6 +11,7 @@ import sys
 import time
 
 import projroot
+from projsetup import reviewhooks
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", ".."))
 TEMPLATES = os.path.join(ROOT, "templates", "claude-project")
@@ -25,7 +26,7 @@ RULES_REL = os.path.join(".oro-ai", "setup", "rules.md")
 RULES_JSON = os.path.join(".oro-ai", "setup", "rules.json")
 APPLIED = os.path.join(".oro-ai", "setup", "applied")
 NOTES_OPEN, NOTES_CLOSE = "<!-- claude-notes -->", "<!-- /claude-notes -->"
-ASK = "aaxis-oro setup <status|sync|rules|apply-rules> [--project P] [--dry-run] [--json] [--plan FILE]\n"
+ASK = "aaxis-oro setup <status|sync|hooks|rules|apply-rules> [--project P] [--dry-run] [--uninstall] [--json] [--plan FILE]\n"
 
 
 class SetupError(Exception):
@@ -156,6 +157,7 @@ def sync(root, dry):
     lines.append(precommit.install(root, dry))
     y = precommit.ensure_yamllint(root, dry)
     lines += [y] if y else []
+    lines += reviewhooks.install(root, dry)  # after the static hook: rewriting it drops the review block
     from projsetup import plugins
     lines += plugins.sync(root, dry)
     return lines, 0
@@ -211,13 +213,19 @@ def status(root, as_json):
     hs, hd = precommit.state(root)
     hint = {"missing": "missing; run: aaxis-oro setup sync", "outdated": "outdated; run: aaxis-oro setup sync",
             "foreign": "unmanaged hook at %s; run: aaxis-oro setup sync (backs it up, installs the managed one)" % hd,
-            "foreign-tracked": "project-tracked hook at %s; left alone" % hd}.get(hs, "%s (%s)" % (hs, hd))
-    add("pre-commit", hint, hs in ("ok", "skipped", "foreign-tracked"))
+            "foreign-tracked": "project-tracked hook at %s; left alone" % hd,
+            "foreign-owned": "hook manager or shared hooks directory (%s); left alone" % hd}.get(hs, "%s (%s)" % (hs, hd))
+    add("pre-commit", hint, hs in ("ok", "skipped", "foreign-tracked", "foreign-owned"))
     ls, lrel = precommit.lint_state(root)
     if ls != "skipped":
         lhint = {"missing": "%s missing; run: aaxis-oro setup sync" % lrel, "outdated": "%s outdated; run: aaxis-oro setup sync" % lrel,
                  "foreign": "%s is not managed by aaxis-oro; left alone" % lrel}.get(ls, "ok (%s)" % lrel)
         add("lint-script", lhint, ls in ("ok", "foreign"))
+    review = [r for r in reviewhooks.states(root) if r[1] != "skipped"]
+    if review:
+        bad = ["%s %s" % (n, st) for n, st, _, _ in review if st != "ok"]
+        fix = "; run: aaxis-oro setup hooks" + (" (prints the line to add by hand)" if any(st == "manual" for _, st, _, _ in review) else "")
+        add("review-hooks", ", ".join(bad) + fix if bad else "ok", not bad)
     if hs != "skipped":
         miss = precommit.missing_tools(root)
         add("hook-tools", "ok" if not miss else "; ".join("%s missing, fix: %s" % m for m in miss), not miss)
@@ -354,12 +362,15 @@ def apply_rules(root, plan_path, dry):
 
 def main(argv):
     ap = argparse.ArgumentParser(prog="aaxis-oro setup", usage=ASK)
-    ap.add_argument("action", choices=("status", "sync", "rules", "apply-rules"))
+    ap.add_argument("action", choices=("status", "sync", "hooks", "rules", "apply-rules"))
     ap.add_argument("--project")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--uninstall", action="store_true", help="hooks: remove the review hooks")
     ap.add_argument("--plan")
     a = ap.parse_args(argv)
+    if a.uninstall and a.action != "hooks":
+        ap.error("--uninstall goes with hooks")
     try:
         root = projroot.require(a.project)
     except projroot.NotOroProject as exc:
@@ -372,6 +383,9 @@ def main(argv):
             lines, code = sync(root, a.dry_run)
             print("\n".join(lines))
             return code
+        if a.action == "hooks":
+            print("\n".join((reviewhooks.uninstall if a.uninstall else reviewhooks.install)(root, a.dry_run)))
+            return 0
         if a.action == "rules":
             return rules(root, a.dry_run)
         if not a.plan:

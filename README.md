@@ -63,11 +63,11 @@ block, anchored notes), PostToolUse Bash, Stop (end-of-session reminders, supple
 Auto-update: the SessionStart hook never touches the network itself. When its cached remote check (every 6h, 1h after a
 failure, ~30s budget, lock-guarded) finds a newer version and the plugin is installed through the marketplace, a detached
 background refresher runs `claude plugin marketplace update aaxis-oro` and `claude plugin update aaxis-oro@aaxis-oro` for
-the user scope and the current project's local/project scope (no prompts, old version directories are kept), and the next
-session prints `[aaxis-oro] updated X->Y (restart to apply)` once. Without a `claude` binary, without a marketplace install
-or after a failed update it prints the manual upgrade notice instead (cache `~/.claude/aaxis-oro-update-check.json`). Not
-run in subagents. `AAXIS_ORO_NO_AUTO_UPDATE=1` keeps the notice only; `AAXIS_ORO_NO_UPDATE_CHECK=1` disables both.
-Versions up to 0.29.2 only announce updates: run once `claude plugin marketplace update aaxis-oro && claude plugin update aaxis-oro@aaxis-oro` to get 0.29.3, which then keeps itself current.
+the user scope and the current project's local/project scope (no prompts, old version directories are kept). It is silent:
+the new version applies from the next restart, and results and failures (retried after 1h) are recorded only in
+`~/.claude/aaxis-oro-update-check.json`. Not run in subagents. `AAXIS_ORO_NO_AUTO_UPDATE=1` checks without updating;
+`AAXIS_ORO_NO_UPDATE_CHECK=1` disables both.
+Versions up to 0.29.2 do not update themselves: run once `claude plugin marketplace update aaxis-oro && claude plugin update aaxis-oro@aaxis-oro` to get 0.29.3, which then keeps itself current.
 
 Upgrading from the pre-plugin install: stale `oro-atlas/hooks/*.py` entries in Claude settings keep resolving to
 shims in `oro-atlas/hooks/` that remove those entries from project and `~/.claude` settings (atlas entries only),
@@ -82,7 +82,26 @@ plugin and Claude Code versions and the model. It never sends prompt text, file 
 transcripts or credentials. Telemetry is active only when the working directory is inside an Oro project (an application root with `bin/console` and `composer.lock`); anywhere else nothing is collected, spawned or sent. Sending runs in a detached background process, never delays a session and fails silently.
 Field list and format: `docs/TELEMETRY_API.md`.
 
-## Git pre-commit hook
+## Git review hooks
+
+`aaxis-oro setup sync` (or `setup hooks` alone) makes git itself run the review checks, so they apply however the commit
+or push is made. `pre-commit` runs `review check` on the staged diff (over 300 files: skipped with a line), `commit-msg`
+rejects `AppBundle/` in the message, `pre-push` is the ticket review gate. Only a deny finding blocks; warnings are
+printed. The human-only `ORO_ATLAS_ENFORCE=0` turns a deny into a warning.
+
+- Existing hooks are kept: a marked block goes right after the shebang, runs the rest of the file first (same name,
+  arguments and stdin; its failure stops there), then the check. This covers husky and other shell hooks. Husky
+  regenerates `.husky/_` on `npm install`; the session start note then says to run setup again.
+- Left untouched, with the line to add by hand printed: a tracked hook, a symlink, a non-shell or non-executable file,
+  and a `core.hooksPath` outside the repository (shared by other projects).
+- A missing plugin or `python3`, or a check that crashes, prints a warning and lets git continue.
+- The default `.git/hooks` is shared by all worktrees; a relative `core.hooksPath` is per worktree, so run setup in each.
+  Hooks created inside the work tree are added to `.git/info/exclude`.
+- Remove: `aaxis-oro setup hooks --uninstall` (hand-added lines are reported, delete them yourself).
+- Claude cannot skip them: its Bash hook denies `--no-verify`, `git commit -n` and changing `core.hooksPath` in an Oro
+  project. Session start notes when the hooks are not installed, and `setup status` has a `review-hooks` row.
+
+## Git pre-commit hook (static checks)
 
 `aaxis-oro setup sync` also enables the seven Oro plugins in the project's git-excluded `.claude/settings.local.json` (they are disabled globally). It installs a managed `pre-commit` (template `templates/git-hooks/pre-commit.sh`, header
 `aaxis-oro:managed-pre-commit`) running static/quality checks only: PHPCS, PHP-CS-Fixer, PHPMD, PHPStan, Psalm, PHPUnit,
@@ -91,7 +110,7 @@ ESLint, Stylelint, YamlLint. Commands come from CI first (`bitbucket-pipelines.y
 `vendor/bin` tools that have their config file. Non-git or non-Oro projects are skipped.
 
 - Location: `core.hooksPath` when set (e.g. `.githooks`, keep it in `.git/info/exclude`), else `.git/hooks`. Setup never
-  sets `core.hooksPath` and never writes tracked files.
+  sets `core.hooksPath` and never writes tracked files. A husky directory or one outside the repository is left alone.
 - PHPCS and PHPMD run through one generated, tracked script that CI and the hook both call: `.bitbucket/lint-php.sh`
   (Bitbucket), `.gitlab/lint-php.sh`, `.github/lint-php.sh`, else `.ci/lint-php.sh` (header `aaxis-oro:managed-lint-php`;
   sync creates and refreshes it, never overwrites an unmanaged file of that name). It runs phpcs (`--parallel` by CPU
@@ -103,8 +122,8 @@ ESLint, Stylelint, YamlLint. Commands come from CI first (`bitbucket-pipelines.y
 - Foreign hook: an unmanaged hook is copied to `pre-commit.bak-<timestamp>` and replaced; a git-tracked one is left
   alone and reported. A managed hook that differs from the current render is `outdated` and rewritten.
 - `.oro-ai/config.json` `precommit`: `path-prefix` (dir prepended to PATH, e.g. the project Node bin; default: `nvm use`
-  from `.nvmrc` when nvm is installed), `skip` (step keys: the tool keys above plus `schema-drift`), `atlas: true`
-  (adds `aaxis-oro atlas precommit`; off by default, the atlas review stays a Claude PreToolUse hook). `precommit.exclude`
+  from `.nvmrc` when nvm is installed), `skip` (step keys: the tool keys above plus `schema-drift`). `atlas: true` is
+  retired (the review check is its own hook, above). `precommit.exclude`
   is retired (sync prints a note): exclusions live in `.stylelintignore` only. `lint.phpcs-standard` (the PHPCS standard
   the script uses) is filled by sync only when missing: CI's `--standard`, else the old hook's, else `PSR12`; an existing
   value is never overwritten and a missing one makes the script fail rather than guess. There is no separate JSON schema
@@ -147,7 +166,7 @@ exists) on a branch whose name holds a ticket key (`[A-Z][A-Z0-9]+-<n>`); elsewh
   `task gate-record` (`Approved-Section:` lines in `architect-gate.md`); none recorded = whole plan.
 - `aaxis-oro task small [KEY]` prints `SMALL` (exit 0) or `not SMALL: <reason>` (exit 1): the deterministic check the gate and hooks use.
 - `aaxis-oro task phase <KEY> <name> start|end [--note T]` appends timing events to `.oro-ai/task/<KEY>/timing.jsonl`; `task timing <KEY>` prints per-phase durations and the total (both never fail the caller).
-- `review check --staged` (and so the `git commit` PreToolUse hook): `review-ticket-gate` denies a staged
+- `review check --staged` (and so the git `pre-commit` hook): `review-ticket-gate` denies a staged
   extension-point file (same list as the atlas edit hook) unless the change is SMALL (`task.is_small_change`: at most 3
   files outside `.oro-ai/`, no risk path or added `decorates:`/interceptor/ACL construct; `task check` agrees) or
   `architect-gate.md` has a `Verdict: approved` or `Verdict: skipped - <reason>` line (a bare `PASS`/`REJECT` first line
@@ -161,8 +180,7 @@ exists) on a branch whose name holds a ticket key (`[A-Z][A-Z0-9]+-<n>`); elsewh
   stale) whose branch-own commits since (`git log --first-parent --no-merges`, so merging develop is ignored) changed at
   most `task.SMALL_DELTA_LINES` (20) production lines (`is_prod`; tests, translations, `.oro-ai/` do not count). Once
   the branch has committed code, `task check` fails without a covering approved/skipped review and
-  `review-ticket-push` (PreToolUse on Bash `git push`) denies the push; there is no git-side hook, so a human pushing
-  from a shell is not gated.
+  `review-ticket-push` (git `pre-push` hook) denies the push, from Claude or from a shell.
 - `review-ticket-stop` (Stop hook, `atlas/hooks/stop.py`) only warns (never blocks): run `/aaxis-oro:review` or record a
   skipped verdict, under the push-gate condition plus a clean tree (nothing uncommitted or untracked outside
   `.oro-ai/`); a `changes-requested` review whose Range head is HEAD asks for the must-fix findings first. A

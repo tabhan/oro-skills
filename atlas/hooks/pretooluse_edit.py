@@ -20,6 +20,9 @@ TAG_NAME = re.compile(r"(?:name:\s*|tag:\s*|tags:\s*\[?\s*)['\"]?([a-z][\w]*(?:[
 EVENT_NAME = re.compile(r"(?:event:\s*|AsEventListener\(\s*event:\s*)['\"]?([\w.\\\-]+)['\"]?")
 
 
+GIT_CONFIG_FILE = re.compile(r"(?:/\.git/(?:worktrees/[^/]+/)?config(?:\.worktree)?|/\.gitconfig|/\.config/git/config)$")
+
+
 def read_file(path):
     try:
         with open(path, encoding="utf-8", errors="replace") as fh:
@@ -70,6 +73,12 @@ def override_write(path, tool, ti):
     return bool(c.ENV_FILE.search(path.replace("\\", "/")) and mentions_override(new))
 
 
+def hooks_path_write(path, tool, ti):
+    """The git review hooks must not be re-pointed by editing a git config file."""
+    new, _ = added_text(tool, ti)
+    return bool(GIT_CONFIG_FILE.search(path.replace("\\", "/")) and "hookspath" in new.lower())
+
+
 def decide(payload):
     tool = payload.get("tool_name", "")
     ti = payload.get("tool_input", {}) or {}
@@ -79,6 +88,10 @@ def decide(payload):
         hso = {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                "permissionDecisionReason": "%s is a human-only switch; Claude must not set it." % c.OVERRIDE_VAR}
         out, verdict = {"hookSpecificOutput": hso}, "deny-override-write"
+    elif tool in ("Edit", "Write", "MultiEdit") and hooks_path_write(path, tool, ti) and not c.enforcement_off():
+        hso = {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+               "permissionDecisionReason": "core.hooksPath decides whether the git review hooks run; only the user changes it."}
+        out, verdict = {"hookSpecificOutput": hso}, "deny-hookspath-write"
     elif tool in ("Edit", "Write", "MultiEdit") and WATCHED.search(path):
         root = c.project_root(path)
         if root:

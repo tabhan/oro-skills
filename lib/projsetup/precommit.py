@@ -22,6 +22,8 @@ import shutil
 import subprocess
 import time
 
+from projsetup import reviewhooks
+
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", ".."))
 TEMPLATE = os.path.join(ROOT, "templates", "git-hooks", "pre-commit.sh")
 LINT_TEMPLATE = os.path.join(ROOT, "templates", "lint", "lint-php.sh")
@@ -200,7 +202,7 @@ def defaults(root):
 
 
 def steps(root):
-    """[(key, label, command, source)] in TOOLS order, minus `precommit.skip`, plus the schema-drift step and the opt-in atlas gate."""
+    """[(key, label, command, source)] in TOOLS order, minus `precommit.skip`, plus the schema-drift step."""
     cfg, ci, dflt = config(root), from_ci(root), defaults(root)
     skip = set(cfg.get("skip") or [])
     rel = lint_script_rel(root, ci)
@@ -213,8 +215,6 @@ def steps(root):
             out.append((key, hit[0], hit[1], hit[2]))
     if DRIFT not in skip and is_oro(root) and os.path.isfile(os.path.join(root, "bin", "console")):
         out.append((DRIFT, DRIFT_LABEL, "run_schema_drift", "aaxis-oro:schema-drift"))
-    if cfg.get("atlas"):
-        out.append(("atlas", "Atlas review check", "aaxis-oro atlas precommit", "precommit.atlas"))
     return out
 
 
@@ -369,25 +369,30 @@ def render(root):
 
 
 def hook_path(root):
-    hp = git(root, "config", "core.hooksPath")
-    d = os.path.join(root, hp) if hp else git(root, "rev-parse", "--path-format=absolute", "--git-path", "hooks")
-    return os.path.join(d, "pre-commit")
+    lay = reviewhooks.layout(root)
+    return os.path.join(lay[2] if lay else os.path.join(root, ".git", "hooks"), "pre-commit")
 
 
 def state(root):
-    """(state, detail): skipped | missing | ok | outdated | foreign | foreign-tracked."""
+    """(state, detail): skipped | missing | ok | outdated | foreign | foreign-tracked | foreign-owned.
+
+    The review-hook block (projsetup/reviewhooks.py) is not part of the managed hook and is ignored here.
+    """
     if git(root, "rev-parse", "--git-dir") is None:
         return "skipped", "not a git repository"
     if not is_oro(root):
         return "skipped", "not an Oro project"
     path = hook_path(root)
     cur = _read(path)
-    if cur is None:
-        return "missing", path
+    if cur is None or (reviewhooks.START in cur and reviewhooks.is_empty(cur)):
+        return ("foreign-owned" if reviewhooks.owner(root) else "missing"), path
+    cur = reviewhooks.strip(cur)
     if MARK not in cur:
         rel = os.path.relpath(path, root)
         tracked = not rel.startswith("..") and git(root, "ls-files", rel)
-        return ("foreign-tracked" if tracked else "foreign"), path
+        if tracked:
+            return "foreign-tracked", path
+        return ("foreign-owned" if reviewhooks.owner(root) else "foreign"), path
     return ("ok" if cur == render(root) else "outdated"), path
 
 
@@ -431,6 +436,8 @@ def install(root, dry):
         return "pre-commit: unchanged (%s)" % path
     if st == "foreign-tracked":
         return "pre-commit: NOT installed, %s is tracked by the project (team-owned); add the steps there or remove it" % path
+    if st == "foreign-owned":
+        return "pre-commit: NOT installed, %s belongs to a hook manager or a shared hooks directory; add the static steps there" % path
     msg = {"missing": "created", "outdated": "updated", "foreign": "replaced"}[st]
     gaps_note = ""
     if st == "foreign":

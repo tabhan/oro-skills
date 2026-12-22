@@ -17,10 +17,11 @@ HELP = """usage: aaxis-oro <group> [args]
   env      setup|render|check|repair|reset|baseline|import-attachments|restore|workers|switch   local environment
   test     [--project P] [--no-refresh-check] <local|local-test> <phpunit|e2e|console|verify> [args]   explicit-target runner
   review   check [--staged|--range A..B|--files F...] [--plan FILE]   deterministic review checks (exit 0/1/3/64)
+           hook <pre-commit|commit-msg|pre-push>                    run by the git hooks (exit 0/20 deny)
   task     init|check [KEY] [--project P]                      per-ticket evidence in .oro-ai/task/<KEY>/ (exit 0/1/64)
   version  [diff|applies]                                      Oro version and which guidance applies
   spec     coverage|report                                     spec AC traceability: static coverage, run verification
-  setup    <status|sync|rules|apply-rules>                     project setup parts of /aaxis-oro:setup
+  setup    <status|sync|hooks|rules|apply-rules>                    project setup parts of /aaxis-oro:setup
   dev      lint | refresh [--all] [--target T] [--dry-run]           lint the plugin's guidance | refresh derived state after switch/pull
 """
 
@@ -89,6 +90,9 @@ def main(argv):
     elif group == "review" and rest[:1] == ["check"]:
         from atlas import review
         code = review.main(rest[1:])
+    elif group == "review" and rest[:1] == ["hook"]:
+        from atlas import githooks
+        code = githooks.main(rest[1:])
     elif group == "review":
         sys.stdout.write(REVIEW_HELP) if not rest or rest[0] in HELPS else sys.stderr.write(REVIEW_HELP)
         code = 0 if not rest or rest[0] in HELPS else 64

@@ -109,7 +109,7 @@ non-zero when no project/index is found; prompts use that to gate the citation r
 Run from anywhere inside the project, or pass `--project`. A `STALE` line is printed when
 composer.lock differs from the one the index was built from.
 
-## Review checks and the pre-commit gate (opt-in)
+## Review checks and the git hooks
 
 `aaxis-oro review check [--staged|--range A..B|--files F...] [--plan FILE]` runs the deterministic review checks and
 prints one line per finding plus a summary line (full detail in `.oro-ai/review/logs/`, `--json`, `--verbose`).
@@ -128,17 +128,9 @@ gated by `oro:` range and severity):
   skip/disable markers (`markTestSkipped`, `test.skip`, `.only(`, `@skip`/`@wip`/`@ignore`, ...) and removed assertion
   lines not matched by at least as many added ones; points to the Root cause rule. Never denies.
 
-The plugin's PreToolUse Bash hook runs `--staged` before every `git commit` (deny on a deny finding, one context line
-for warnings). `aaxis-oro atlas precommit` is the same check for a git hook; `install.sh` never wires it, so do that
-per checkout, e.g. in an untracked `.git/hooks/pre-commit`:
-
-```bash
-#!/bin/sh
-aaxis-oro atlas precommit || exit 1
-```
-
-or as a `repo: local` entry (`entry: aaxis-oro atlas precommit`, `pass_filenames: false`) in a personal pre-commit
-config. Without a built index the index-dependent checks pass.
+The project's git hooks run these checks (installed by `aaxis-oro setup sync` or `setup hooks`; see the top-level
+README "Git review hooks"). `aaxis-oro atlas precommit` stays for hooks that already call it; remove that call once the
+review hooks are installed, or the checks run twice. Without a built index the index-dependent checks pass.
 
 ## Install
 
