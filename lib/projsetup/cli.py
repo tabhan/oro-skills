@@ -157,6 +157,8 @@ def sync(root, dry):
     lines.append(precommit.install(root, dry))
     y = precommit.ensure_yamllint(root, dry)
     lines += [y] if y else []
+    if not dry:
+        reviewhooks.opt_in(root)
     lines += reviewhooks.install(root, dry)  # after the static hook: rewriting it drops the review block
     from projsetup import plugins
     lines += plugins.sync(root, dry)
@@ -384,6 +386,8 @@ def main(argv):
             print("\n".join(lines))
             return code
         if a.action == "hooks":
+            if not a.uninstall and not a.dry_run:
+                reviewhooks.opt_in(root)
             print("\n".join((reviewhooks.uninstall if a.uninstall else reviewhooks.install)(root, a.dry_run)))
             return 0
         if a.action == "rules":

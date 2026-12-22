@@ -21,6 +21,7 @@ SHEBANG = "#!/bin/sh\n"
 SHELLS = ("sh", "bash", "dash", "zsh", "ksh", "ash")
 DENY_EXIT = 20  # `review hook` exit code that blocks; any other failure means the check itself broke and never blocks
 INSTALL_CMD = "aaxis-oro setup hooks"
+OPT_OUT = "aaxis-oro.autoHooks"  # git config; "false" after an uninstall
 
 BLOCK = """%(start)s (added by `aaxis-oro setup hooks`; remove: aaxis-oro setup hooks --uninstall) >>>
 # Runs the rest of this file first, then the review check. Only a deny finding blocks.
@@ -176,6 +177,16 @@ def _exclude(root, path):
         fh.write(("" if not cur or cur.endswith("\n") else "\n") + "/%s\n" % rel.replace(os.sep, "/"))
 
 
+def opted_out(root):
+    return git(root, "config", "--bool", "--get", OPT_OUT) == "false"
+
+
+def opt_in(root):
+    """An explicit `setup hooks`/`sync` turns the automatic install back on."""
+    if opted_out(root):
+        git(root, "config", "--unset", OPT_OUT)
+
+
 def install(root, dry):
     """Add or refresh the block in the three hooks. Idempotent. Returns output lines."""
     lines = []
@@ -206,6 +217,8 @@ def install(root, dry):
 
 def uninstall(root, dry):
     lines = []
+    if not dry and layout(root):
+        git(root, "config", OPT_OUT, "false")
     for name in HOOKS:
         st, path, detail = state(root, name)
         if st == "skipped":

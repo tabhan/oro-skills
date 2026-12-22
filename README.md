@@ -91,15 +91,17 @@ printed. The human-only `ORO_ATLAS_ENFORCE=0` turns a deny into a warning.
 
 - Existing hooks are kept: a marked block goes right after the shebang, runs the rest of the file first (same name,
   arguments and stdin; its failure stops there), then the check. This covers husky and other shell hooks. Husky
-  regenerates `.husky/_` on `npm install`; the session start note then says to run setup again.
+  regenerates `.husky/_` on `npm install`; the next session start puts the block back.
 - Left untouched, with the line to add by hand printed: a tracked hook, a symlink, a non-shell or non-executable file,
   and a `core.hooksPath` outside the repository (shared by other projects).
 - A missing plugin or `python3`, or a check that crashes, prints a warning and lets git continue.
 - The default `.git/hooks` is shared by all worktrees; a relative `core.hooksPath` is per worktree, so run setup in each.
   Hooks created inside the work tree are added to `.git/info/exclude`.
-- Remove: `aaxis-oro setup hooks --uninstall` (hand-added lines are reported, delete them yourself).
+- Automatic: in a project that has `.oro-ai/config.json`, session start installs and refreshes the hooks silently.
+- Remove: `aaxis-oro setup hooks --uninstall` (stays removed until `setup hooks` or `setup sync`; hand-added lines are
+  reported, delete them yourself). `AAXIS_ORO_NO_AUTO_HOOKS=1` turns the automatic install off.
 - Claude cannot skip them: its Bash hook denies `--no-verify`, `git commit -n` and changing `core.hooksPath` in an Oro
-  project. Session start notes when the hooks are not installed, and `setup status` has a `review-hooks` row.
+  project. Session start notes a hook it cannot install, and `setup status` has a `review-hooks` row.
 
 ## Git pre-commit hook (static checks)
 

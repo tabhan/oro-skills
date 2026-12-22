@@ -190,6 +190,36 @@ class InstallTest(Repo):
         p = self.git("commit", "-qm", "AppBundle/ here")
         self.assert_blocked(p)
 
+    def session_start(self, **env):
+        code = ("import sys, json; sys.path[:0] = [%r, %r, %r]; import sessionstart_githooks as h; "
+                "print(json.dumps(h.decide({'cwd': %r})))" % (os.path.join(ROOT, "atlas", "hooks"), os.path.join(ROOT, "atlas"),
+                                                             os.path.join(ROOT, "lib"), self.d))
+        p = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
+                           env=dict(os.environ, HOME=self.home, **env))
+        self.assertEqual(p.returncode, 0, p.stderr)
+        return json.loads(p.stdout)
+
+    def test_session_start_installs_silently_in_a_set_up_project_only(self):
+        hook = os.path.join(self.d, ".git/hooks/pre-push")
+        if os.path.exists(os.path.join(self.d, ".oro-ai/config.json")):
+            os.remove(os.path.join(self.d, ".oro-ai/config.json"))
+        self.assertIsNotNone(self.session_start())
+        self.assertFalse(os.path.exists(hook))
+        self.put(".oro-ai/config.json", "{}")
+        self.assertIsNone(self.session_start(AAXIS_ORO_NO_AUTO_HOOKS="1"))
+        self.assertFalse(os.path.exists(hook))
+        self.assertIsNone(self.session_start())
+        self.assertIn(reviewhooks.START, self.read(".git/hooks/pre-push"))
+
+    def test_uninstall_stays_until_setup_is_run_again(self):
+        self.put(".oro-ai/config.json", "{}")
+        self.setup_cmd("hooks")
+        self.setup_cmd("hooks", "--uninstall")
+        self.assertIsNone(self.session_start())
+        self.assertFalse(os.path.exists(os.path.join(self.d, ".git/hooks/pre-push")))
+        self.setup_cmd("hooks")
+        self.assertIsNone(self.git("config", "--get", "aaxis-oro.autoHooks").stdout.strip() or None)
+
     def test_dry_run_writes_nothing(self):
         self.assertIn("would be created", self.setup_cmd("hooks", "--dry-run"))
         self.assertFalse(os.path.exists(os.path.join(self.d, ".git/hooks/pre-commit")))

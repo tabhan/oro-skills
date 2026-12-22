@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.30.1
+
+- Session start installs and refreshes the git review hooks of a set-up project silently; nobody has to run setup. It stays off after `setup hooks --uninstall`, or with `AAXIS_ORO_NO_AUTO_HOOKS=1`.
+
 ## 0.30.0
 
 - The review checks run from git hooks (`pre-commit`, `commit-msg`, `pre-push`), not from a regex on Claude's command text, which ordinary forms slipped past (`FOO=1 git push`, `/usr/bin/git`, `git commit -am`, a newline before `git`). Run `aaxis-oro setup sync` (or `setup hooks`) in each project; until then nothing checks commits and pushes, and session start says so. Existing hooks are chained, never replaced; a broken or missing plugin only warns. Pushes from a human shell are now gated too. Remove with `setup hooks --uninstall`.
