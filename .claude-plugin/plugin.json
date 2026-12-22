@@ -1,6 +1,6 @@
 {
   "name": "aaxis-oro",
-  "version": "0.35.2",
+  "version": "0.36.0",
   "description": "OroCommerce team skills, atlas extension-point index and hooks",
   "skills": [
     "./atlas",
@@ -12,6 +12,7 @@
   "agents": [
     "./atlas/agents/design-reviewer.md",
     "./atlas/agents/architect-gate.md",
-    "./atlas/agents/aaxis-reviewer.md"
+    "./atlas/agents/aaxis-reviewer.md",
+    "./atlas/agents/task-builder.md"
   ]
 }

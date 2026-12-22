@@ -31,7 +31,11 @@ NUDGE = (
 ATLAS = "%s atlas" % c.CLI
 PROCESS = (
     "[aaxis-oro] Ticket %s: CLAUDE_project.md 'Ticket process' applies (overrides any fast path). "
-    "Start with `%s task init %s`."
+    "Start with `%s task init %s`. "
+)
+BIG = (
+    "Before the first code change count the plan's tasks: %d or more is a big task. Ask the person, exactly two choices and "
+    "no default: build with task subagents, or without. Then `%s task build start --mode subagents|single --tasks <n>`."
 )
 
 
@@ -63,7 +67,7 @@ def decide(payload):
     if root and key and task.is_setup(root) and key not in state.get("process_keys", []):
         state["process_keys"] = state.get("process_keys", []) + [key]
         c.save_state(path, state)
-        text = PROCESS % (key, c.CLI, key)
+        text = PROCESS % (key, c.CLI, key) + (task.build_notice(root, key) or BIG % (task.BIG_TASKS, c.CLI))
         prev = (out or {}).get("hookSpecificOutput", {}).get("additionalContext")
         out = {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit",
                                       "additionalContext": c.clip(prev + "\n" + text if prev else text)}}

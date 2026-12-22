@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.36.0
+
+- A plan with 8 or more tasks: the agent asks whether to build it with task subagents or without; no default. With them,
+  one `aaxis-oro:task-builder` per task, one at a time, from short briefs in `.oro-ai/task/<KEY>/`. No `setup sync` needed.
+- New `aaxis-oro task build start|end` and one `task_build` telemetry event per big task (numbers and the mode only;
+  tokens and compactions are counted from the local transcripts; limits: README "Usage telemetry").
+
 ## 0.35.2
 
 - Rule text stated twice now points to one statement; no rule changes. `setup sync` refreshes the `plan-rules` block.

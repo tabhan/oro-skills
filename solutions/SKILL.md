@@ -35,6 +35,7 @@ reference and the Oro doc page in the plan. Run `aaxis-oro atlas ...` first for 
 | Need an Aaxis bundle? (need -> bundle) | `aaxis/catalogue.md`, rules in `aaxis/rules.md` |
 | Spike, experiment, one-off | `poc-appbundle.md` |
 | Why a Ticket process or Review rule exists (root-cause detail, failure each rule prevents) | `process-rules-rationale.md` |
+| Build a big task (8+ planned tasks) with one builder subagent per task | `task-subagents.md` |
 
 ## Oro docs pointers
 

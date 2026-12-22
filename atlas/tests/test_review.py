@@ -385,6 +385,68 @@ class TicketBranchBase(ReviewBase):
                               capture_output=True, text=True, env=dict(os.environ, HOME=self.home, **(env or {})))
 
 
+class BigTaskBuildTest(TicketBranchBase):
+    def setUp(self):
+        super().setUp()
+        sys.path.insert(0, HOOKS)
+        import telemetry
+        from unittest import mock
+        self.write("bin/console", "")
+        self.write("composer.lock", "{}")
+        self.jobs = []
+        patched = mock.patch.object(telemetry, "spawn_sender", self.jobs.append)  # nothing is posted from a test
+        patched.start()
+        self.addCleanup(patched.stop)
+        real = telemetry.record_task_build
+        p = mock.patch.object(telemetry, "record_task_build", lambda *a: real(*a, spawn=self.jobs.append))
+        p.start()
+        self.addCleanup(p.stop)
+
+    def build(self, *args):
+        import contextlib
+        import io
+        from atlas import task
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            code = task.main(["build", *args, "--project", self.root])
+        return code, out.getvalue()
+
+    def test_open_then_counted_once_after_the_review(self):
+        self.assertEqual(self.build("start", "--tasks", "9")[0], 64)  # the mode is never assumed
+        code, out = self.build("start", "--mode", "subagents", "--tasks", "9")
+        self.assertEqual(code, 0)
+        guide = out.split("follow: ")[1].strip()
+        self.assertTrue(os.path.isfile(guide), guide)
+        self.assertIn("kept", self.build("start", "--mode", "single", "--tasks", "3")[1])
+        self.assertEqual(self.build("end", "--blocked", "1")[0], 1)  # not reviewed yet
+        self.assertEqual(self.jobs, [])
+        self.review("Verdict: approved\nRange: %s..%s\nRound: 2\n" % (self.sha("HEAD~1"), self.sha()))
+        self.assertIn("task build end", self.task_check().stdout)
+        self.assertEqual(self.build("end", "--blocked", "1")[0], 0)
+        self.assertIn("no open build", self.build("end", "--blocked", "1")[1])
+        self.assertIn("not reopened", self.build("start", "--mode", "single", "--tasks", "9")[1])
+        self.assertNotIn("task build end", self.task_check().stdout)
+        self.assertEqual([j["data"] for j in self.jobs],
+                         [{"mode": "subagents", "planned_tasks": 9, "blocked": 1, "review_rounds": 2}])
+
+    def test_session_start_points_back_to_an_open_build(self):
+        import sessionstart_build
+        self.assertIsNone(sessionstart_build.decide({"cwd": self.root}))
+        self.build("start", "--mode", "subagents", "--tasks", "9")
+        text = sessionstart_build.decide({"cwd": self.root})["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("BUC-9", text)
+        self.assertIn("task-subagents.md", text)
+
+    def test_builder_knows_its_rules_and_is_registered(self):
+        repo = os.path.dirname(os.path.dirname(EXE))
+        with open(os.path.join(repo, "atlas", "agents", "task-builder.md")) as fh:
+            text = fh.read()
+        for needle in ("disallowedTools: Agent", "aaxis-oro:solutions", "aaxis-oro:e2e", "never truncate", "You cannot ask the person"):
+            self.assertIn(needle, text)
+        with open(os.path.join(repo, ".claude-plugin", "plugin.json")) as fh:
+            self.assertIn("./atlas/agents/task-builder.md", json.load(fh)["agents"])
+
+
 class SupplementaryReviewTest(TicketBranchBase):
     """review.md verdict + Range staleness, `task check` and the `git push` gate."""
 

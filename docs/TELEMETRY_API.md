@@ -39,7 +39,7 @@ Content-Type: application/json
 | Field | Type | Req | Notes |
 |---|---|---|---|
 | `event_id` | string (UUID v4) | yes | Idempotency key; server must dedupe on it |
-| `type` | enum | yes | `session_start`, `session_end`, `skill_used`, `command_used`, `design_review` |
+| `type` | enum | yes | `session_start`, `session_end`, `skill_used`, `command_used`, `design_review`, `task_build` |
 | `occurred_at` | string (ISO 8601, with offset) | yes | Client clock |
 | `session_id` | string (max 100) | yes | Claude Code session id |
 | `user.git_name` | string (max 200) | no | `git config user.name` |
@@ -51,7 +51,7 @@ Content-Type: application/json
 | `client.claude_code_version` | string (max 30) | no | |
 | `client.model` | string (max 100) | no | |
 | `project.repo_url` | string (max 500) | no | Normalized `https://github.com/<owner>/<repo>`; null outside a git repo |
-| `project.branch` | string (max 255) | no | Never sent on `design_review` |
+| `project.branch` | string (max 255) | no | Never sent on `design_review` and `task_build` |
 | `project.commit` | string (max 64) | no | |
 | `project.oro_version` | string (max 30) | no | From `composer.lock` |
 | `data` | object | no | Per-type payload, below |
@@ -65,9 +65,13 @@ Per-type `data`:
 | `skill_used` | `{ "name": string }`  (e.g. `aaxis-oro:review`, `ticket-work`) |
 | `command_used` | `{ "name": string }`  (an `aaxis-oro <subcommand>` invocation, subcommand only, no args) |
 | `design_review` | `{ "high_risk": string[], "findings": int, "adopted": int }`  (one advisory design review, after the person decided; `high_risk`: `data-model`, `migration`, `security`, `workflow`, `core-override`, `dependency`) |
+| `task_build` | `{ "mode": "subagents" \| "single", "planned_tasks": int, "blocked": int, "review_rounds": int, "compactions": int, "tokens_input": int, "tokens_output": int, "tokens_cache_read": int, "tokens_cache_write": int }`  (one big task, after its review; `compactions` and `tokens_*` are absent together when they could not be computed; absent is not 0) |
 
-`design_review` needs server support: a server that does not list the type counts the event in `rejected` and drops it,
-and one that lists the type without these `data` keys ignores them.
+`design_review` and `task_build` need server support: a server that does not list the type counts the event in `rejected`
+and drops it, and one that lists the type without these `data` keys ignores them.
+
+`task_build` numbers: the client counts them from the local Claude Code transcripts; the method and its limits are in the
+README, "Usage telemetry". `tokens_input` excludes cached input. Values can exceed 32 bits (`tokens_cache_read`).
 
 Example:
 

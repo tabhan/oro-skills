@@ -58,12 +58,15 @@ BASES = ("origin/develop", "develop", "origin/main", "main", "origin/master", "m
 STATUS_STUB = "# %s status\n\nOne line per milestone (date, step, result).\n\n- [ ] plan written (plan.md)\n" \
               "- [ ] design-reviewer (High-risk items not none); plan approved by the person (not SMALL, or high-risk)\n- [ ] e2e scenario red (user-visible changes; else n/a)\n- [ ] implementation green\n" \
               "- [ ] review check / verification\n"
-PLAN_STUB = "# %s plan\n\n## Root cause\n\nEvidence (file:line, log, reproduction), the layer it lives in (code / test / data / environment / " \
+# A plan with at least this many tasks is big: the person is asked whether to build it with task subagents.
+BIG_TASKS = 8
+PLAN_STUB = "# %%s plan\n\n## Root cause\n\nEvidence (file:line, log, reproduction), the layer it lives in (code / test / data / environment / " \
             "config / upstream) and why the change fixes that layer, not a symptom (process rule \"Root cause before " \
             "fix\"). A feature with no defect writes `n/a - feature`.\n\n## Extension points\n\nFor each choice: mechanism, source (`aaxis-oro atlas <sub> <term>` -> file:line, " \
             "an `aaxis-oro:solutions` reference, an Oro docs URL).\n\n## High-risk items\n\nReplace with `High-risk items: none`, or the list: new module or table, migration, "\
             "permissions/security, workflow, core service or route override, new dependency (configuration alone is not "\
-            "high-risk).\n\nHigh-risk items: \n\n## Tests\n\nThe e2e scenario(s) written first for user-visible behaviour; for a pure backend change, the unit/functional test or `n/a - no user-visible change`.\n"
+            "high-risk).\n\nHigh-risk items: \n\n## Tasks\n\n`- [ ] T1 ...`, one line per task: a commit-sized step with its own check. %d or more is a big task: "\
+            "before the first code change ask the person how to build it (`aaxis-oro task build --help`).\n\n## Tests\n\nThe e2e scenario(s) written first for user-visible behaviour; for a pure backend change, the unit/functional test or `n/a - no user-visible change`.\n" % BIG_TASKS
 
 
 def git(root, *args):
@@ -582,6 +585,100 @@ def design_review(root, argv):
     return 0
 
 
+BUILD_GUIDE = os.path.abspath(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "solutions", "references",
+                                           "task-subagents.md"))
+
+
+def _build_path(root, key):
+    return os.path.join(task_dir(root, key), "build.json")
+
+
+def open_build(root, key):
+    """The record of a big task's build that was started and not ended, else None."""
+    import json
+    try:
+        rec = json.loads(read_text(_build_path(root, key)) or "")
+    except ValueError:
+        return None
+    return rec if isinstance(rec, dict) and rec.get("mode") and not rec.get("ended_at") else None
+
+
+def build_notice(root, key):
+    """One line for a session that starts or resumes while a big task's build is open, else None."""
+    rec = open_build(root, key) if key else None
+    if not rec:
+        return None
+    text = "Ticket %s: its big-task build is open, mode %s; do not ask again how to build it." % (key, rec["mode"])
+    return text + (" Follow %s, section Resuming first." % BUILD_GUIDE if rec["mode"] == "subagents" else "")
+
+
+def build(argv):
+    """`task build`: open and close the build of a big task, after the person chose how to build it.
+
+    A plan with BIG_TASKS (8) or more tasks is big. Before the first code change the main session asks the person, with
+    exactly two choices and no default: build with task subagents, or without. The person may choose either at any size.
+    """
+    import json
+    import time
+    ap = argparse.ArgumentParser(prog="aaxis-oro task build", description=build.__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="action", required=True)
+    start = sub.add_parser("start", help="record the person's choice; prints what to follow")
+    start.add_argument("--mode", required=True, choices=("subagents", "single"), help="the person's answer; never assumed")
+    start.add_argument("--tasks", required=True, type=int, help="tasks in the plan")
+    end = sub.add_parser("end", help="after an approved or skipped review: count the build once (telemetry)")
+    end.add_argument("--blocked", required=True, type=int, help="times a task stopped to wait for the person")
+    for p in (start, end):
+        p.add_argument("key", nargs="?", help="ticket key; default: from the branch name")
+        p.add_argument("--project")
+    try:
+        a = ap.parse_args(argv)
+    except SystemExit as exc:
+        return 64 if exc.code else 0
+    root = _require_project(a.project)
+    key = root and (a.key or branch_key(root))
+    if not key or not KEY.fullmatch(key) or (a.tasks < 1 if a.action == "start" else a.blocked < 0):
+        sys.stderr.write("aaxis-oro task build: needs an Oro project, a ticket key, --tasks >= 1, --blocked >= 0\n")
+        return 64
+    rec = open_build(root, key)
+    if a.action == "start":
+        if rec:
+            print("task %s: build already open (%s); kept" % (key, rec["mode"]))
+        elif os.path.exists(_build_path(root, key)):
+            print("task %s: build already counted; not reopened" % key)
+        else:
+            rec = {"mode": a.mode, "planned_tasks": a.tasks, "started_at": int(time.time()), "branch": current_branch(root)}
+            os.makedirs(task_dir(root, key), exist_ok=True)
+            with open(_build_path(root, key), "w", encoding="utf-8") as fh:
+                json.dump(rec, fh)
+            print("task %s: build open (%s)" % (key, a.mode))
+        if (rec or {"mode": a.mode})["mode"] == "subagents":
+            print("follow: " + BUILD_GUIDE)
+        return 0
+    if not rec:
+        print("task %s: no open build; nothing to count" % key)
+        return 0
+    state = review_state(root, key)[0]
+    if state not in ("approved", "skipped"):
+        sys.stderr.write("aaxis-oro task build: review is %s; end the build after an approved or skipped review\n" % state)
+        return 1
+    m = ROUND.search(read_text(os.path.join(task_dir(root, key), "review.md")) or "")
+    rounds = int(m.group(1)) if m else int(state == "approved")
+    rec["ended_at"] = int(time.time())
+    try:
+        with open(_build_path(root, key), "w", encoding="utf-8") as fh:
+            json.dump(rec, fh)
+        hooks = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "hooks")
+        if hooks not in sys.path:
+            sys.path.insert(0, hooks)
+        import telemetry
+        telemetry.record_task_build(root, rec, a.blocked, rounds)
+        print("task %s: build counted" % key)
+    except Exception as exc:  # noqa: BLE001 - telemetry never fails the caller
+        sys.stderr.write("aaxis-oro task: warning: %s\n" % exc)
+    return 0
+
+
 def base_command(root, ref):
     """`task base [<branch>]`: record the current branch's base, or show it (exit 1 when there is none to use)."""
     if ref:
@@ -606,11 +703,13 @@ def main(argv=None):
     argv = sys.argv[1:] if argv is None else list(argv)
     if argv[:1] == ["design-review"]:
         return design_review(None, argv[1:])
+    if argv[:1] == ["build"]:
+        return build(argv[1:])
     if argv and argv[0] in RETIRED:
         print("task %s: retired (no architect gate any more); run: aaxis-oro setup sync" % argv[0])
         return 0
     ap = argparse.ArgumentParser(prog="aaxis-oro task", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("action", choices=("init", "base", "check", "small", "phase", "timing", "design-review"))
+    ap.add_argument("action", choices=("init", "base", "check", "small", "phase", "timing", "design-review", "build"))
     ap.add_argument("key", nargs="?", help="ticket key; default: from the branch name. base: the branch to record")
     ap.add_argument("rest", nargs="*", help="phase: <name> start|end; timing: none")
     ap.add_argument("--note")
@@ -659,6 +758,8 @@ def main(argv=None):
     problems += [rp] if rp else []
     if unknown and not (rp and unknown in rp):
         problems.append(unknown)
-    warning = root_cause_problem(root, key)
-    print("\n".join(problems + ([warning] if warning else []) + ["task %s: %s" % (key, "incomplete" if problems else "ok")]))
+    notes = [root_cause_problem(root, key)]
+    if open_build(root, key) and review_state(root, key)[0] in ("approved", "skipped"):
+        notes.append("note: the review is done; close the build: aaxis-oro task build end --blocked <n>")
+    print("\n".join(problems + [n for n in notes if n] + ["task %s: %s" % (key, "incomplete" if problems else "ok")]))
     return 1 if problems else 0

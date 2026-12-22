@@ -191,7 +191,15 @@ class HookTest(Base):
         open(os.path.join(self.root, ".oro-ai", "config.json"), "w").close()
         out = self.prompt("/ticket-work BUC-12", sid="p1")
         self.assertIn("task init BUC-12", out["hookSpecificOutput"]["additionalContext"])
+        self.assertIn("8 or more is a big task", out["hookSpecificOutput"]["additionalContext"])
         self.assertIsNone(self.prompt("continue BUC-12", sid="p1"))
+        os.makedirs(os.path.join(self.root, ".oro-ai", "task", "BUC-12"))
+        with open(os.path.join(self.root, ".oro-ai", "task", "BUC-12", "build.json"), "w") as fh:
+            fh.write('{"mode": "subagents"}')
+        again = self.prompt("continue BUC-12", sid="p1b")["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("mode subagents; do not ask again", again)
+        self.assertIn("task-subagents.md", again)
+        self.assertNotIn("is a big task", again)
         self.assertIsNotNone(self.prompt("now BUC-13", sid="p1"))
         self.assertIsNone(self.prompt("encode as UTF-8", sid="p2"))
 

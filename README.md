@@ -48,6 +48,7 @@ dev     lint | refresh [--all]       lint this plugin | refresh derived state af
 | [spec](spec/) | Spec per feature under `/spec`, AC ids, test tags, coverage reports. |
 | [env](env/) | Local and local-test stack: check, repair, reset, baseline, worker sizing. |
 | agent `design-reviewer` | One-off advisory review of a high-risk plan; findings go to the person approving it. |
+| agent `task-builder` | Builds one planned task of a big ticket from its brief; one at a time ([flow](solutions/references/task-subagents.md)). |
 | agent `architect-gate` | Old name of `design-reviewer`, for rules not yet re-synced; no verdict. |
 | `/aaxis-oro:setup` | Foundation setup, `CLAUDE_project.md` rules, `.oro-ai/config.json`, atlas and env hand-off. Idempotent. |
 | `/aaxis-oro:review` | Mandatory supplementary review before push (official pack + Aaxis lenses), verdict in `.oro-ai/task/<KEY>/review.md`. |
@@ -56,7 +57,7 @@ dev     lint | refresh [--all]       lint this plugin | refresh derived state af
 ## Hooks
 
 Shipped in `hooks/hooks.json`, never per project; each injects a few lines at most:
-SessionStart (atlas freshness, notes, version, legacy/memory migration prompts, new-plugin-version auto-update), UserPromptSubmit and SubagentStart
+SessionStart (atlas freshness, notes, version, open big-task build, legacy/memory migration prompts, new-plugin-version auto-update), UserPromptSubmit and SubagentStart
 (atlas-first hints), PreToolUse (atlas/decorator checks on edits, Bash guard for the enforcement switch, memory-write
 block, anchored notes), PostToolUse Bash, Stop (end-of-session reminders, supplementary-review gate).
 `ORO_ATLAS_ENFORCE=0` is a human-only escape hatch; Claude never sets it.
@@ -88,6 +89,21 @@ and the number the person adopted; no text, paths, ticket content or branch name
 `aaxis-oro task design-review` after the person decides, only inside an Oro project like all telemetry. The ingest
 service must accept the type and its `data` keys, else the event is dropped silently (see `docs/TELEMETRY_API.md`).
 Exit criterion: after about 10 reviews, if findings are basically never adopted, remove the design review.
+
+Each big task also sends one `task_build` event, to compare building with task subagents and without: the mode, planned
+tasks, blocked count, review rounds, compactions, and input, output, cache-read and cache-write tokens; no text, paths,
+ticket key or branch name. `aaxis-oro task build end` sends it after the review, under the same activation rule. The agent
+types the mode, planned tasks and blocked count; the review rounds come from `review.md`. Compactions and tokens are
+counted by the background sender from the transcripts in `~/.claude/projects` (or `$CLAUDE_CONFIG_DIR/projects`), which
+stay on the machine:
+
+- Counted: every main session and subagent, reviewers included, whose records carry the build's branch and this repository
+  (or a worktree), from `task build start` to `task build end`. Each model response counts once.
+- Not counted: the request that writes a compaction summary (Claude Code records no usage for it), work on another
+  machine or by another person, transcripts already deleted, sessions started outside the repository, planning before the
+  start. Other work on the same branch in that time is counted.
+- Tokens of different models are added together, so the totals are not a cost. The transcript format is internal to Claude
+  Code; when nothing matches or a file is unreadable, the event leaves these numbers out instead of sending 0.
 
 ## Git review hooks
 
@@ -198,6 +214,12 @@ exists) on a branch whose name holds a ticket key (`[A-Z][A-Z0-9]+-<n>`); elsewh
 - `aaxis-oro task small [KEY]` prints `SMALL` (exit 0) or `not SMALL: <reason>` (exit 1): at most 3 files outside
   `.oro-ai/`, no risk path or added `decorates:`/interceptor/ACL construct.
 - `aaxis-oro task design-review --high-risk <list> --findings <n> --adopted <n>` counts one design review (telemetry).
+- Big task: a plan with 8 or more tasks (`task.BIG_TASKS`). Before the first code change the agent asks the person, with
+  two choices and no default: build with task subagents, or without; the person may choose either at any size. The ticket
+  reminder and the `plan.md` stub carry this, so no `setup sync` is needed. `aaxis-oro task build start --mode
+  subagents|single --tasks <n>` records the answer in `.oro-ai/task/<KEY>/build.json`; for `subagents` it prints the flow
+  to follow (`solutions/references/task-subagents.md`). `aaxis-oro task build end --blocked <n>` closes it once, only
+  after an approved or skipped review; `task check` reminds. Session start (compaction included) points back to an open build.
 - `aaxis-oro task phase <KEY> <name> start|end [--note T]` appends timing events to `.oro-ai/task/<KEY>/timing.jsonl`; `task timing <KEY>` prints per-phase durations and the total (both never fail the caller).
 - `review check --staged` (and so the git `pre-commit` hook): `review-ticket-evidence` warns when `STATUS.md` is missing, or production `src/` code changed on the branch
   (vs the recorded base) touches user-visible behaviour

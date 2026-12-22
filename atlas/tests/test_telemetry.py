@@ -28,7 +28,9 @@ GROUPS = {"user": {"git_name", "git_email", "os_user"},
           "project": {"repo_url", "branch", "commit", "oro_version"}}
 DATA = {"session_start": {"source"}, "session_end": {"reason", "duration_s", "prompt_count", "tool_count"},
         "skill_used": {"name"}, "command_used": {"name"},
-        "design_review": {"high_risk", "findings", "adopted"}}
+        "design_review": {"high_risk", "findings", "adopted"},
+        "task_build": {"mode", "planned_tasks", "blocked", "review_rounds", "compactions", "tokens_input", "tokens_output",
+                       "tokens_cache_read", "tokens_cache_write"}}
 
 
 def validate(test, event):
@@ -552,6 +554,54 @@ class DesignReviewTest(Base):
         for cats, found, adopted in (("ticket text", "1", "0"), ("", "1", "0"), ("security", "1", "2"), ("security", "-1", "-1")):
             code = task.main(["design-review", "--high-risk", cats, "--findings", found, "--adopted", adopted])
             self.assertEqual(code, 64, (cats, found, adopted))
+
+
+class TaskBuildTest(Base):
+    T0 = 1_700_000_000
+    BUILD = {"mode": "subagents", "planned_tasks": 9, "started_at": T0, "ended_at": T0 + 3600, "branch": "feature/ABC-1"}
+
+    def rec(self, mid, at=60, **kw):
+        base = {"type": "assistant", "gitBranch": "feature/ABC-1", "cwd": self.proj, "uuid": "u-%s-%s" % (mid, at),
+                "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S.123Z", time.gmtime(self.T0 + at)),
+                "message": {"id": mid, "content": "SECRET", "usage": {
+                    "input_tokens": 1, "output_tokens": 10, "cache_read_input_tokens": 100, "cache_creation_input_tokens": 1000}}}
+        return dict(base, **kw)
+
+    def transcript(self, rel, rows):
+        path = os.path.join(self.home, ".claude", "projects", rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as fh:
+            fh.write("\n".join(json.dumps(r, separators=(",", ":")) for r in rows) + "\nnot json\n")
+        return path
+
+    def event(self, cwd=None):
+        jobs = []
+        T.record_task_build(cwd or self.proj, self.BUILD, 2, 1, spawn=jobs.append)
+        return T.build_event(json.loads(json.dumps(jobs[0]))) if jobs else None
+
+    def test_counts_sessions_and_subagents_once_per_response(self):
+        boundary = self.rec("c", type="system", subtype="compact_boundary", message=None)
+        self.transcript("p/s1.jsonl", [self.rec("a"), self.rec("a", 61), boundary, boundary])
+        self.transcript("p/s1/subagents/agent-1.jsonl", [self.rec("b", isSidechain=True)])
+        self.transcript("p/s1/subagents/workflows/w/agent-2.jsonl", [self.rec("d", cwd=os.path.join(self.proj, "src"))])
+        event = self.event()
+        validate(self, event)
+        self.assertEqual(event["data"], {"mode": "subagents", "planned_tasks": 9, "blocked": 2, "review_rounds": 1, "compactions": 1,
+                                         "tokens_input": 3, "tokens_output": 30, "tokens_cache_read": 300, "tokens_cache_write": 3000})
+        for text in ("SECRET", "ABC-1", self.proj, "window"):
+            self.assertNotIn(text, json.dumps(event))
+
+    def test_other_branch_repository_and_time_are_left_out(self):
+        self.transcript("p/s1.jsonl", [
+            self.rec("a"), self.rec("b", gitBranch="feature/ABC-10"), self.rec("c", cwd=self.proj + "-other"),
+            self.rec("d", -5), self.rec("e", 3700)])
+        self.assertEqual(self.event()["data"]["tokens_output"], 10)
+
+    def test_numbers_are_omitted_not_zero_when_unknown(self):
+        self.assertEqual(set(self.event()["data"]), {"mode", "planned_tasks", "blocked", "review_rounds"})
+
+    def test_outside_an_oro_project_nothing_is_sent(self):
+        self.assertIsNone(self.event(self.tmp.name))
 
 
 class WiringTest(unittest.TestCase):

@@ -21,6 +21,7 @@ HELP = """usage: aaxis-oro <group> [args]
   task     init|check [KEY] [--project P]                      per-ticket evidence in .oro-ai/task/<KEY>/ (exit 0/1/64)
            base [BRANCH]                                            show or record the current branch's base branch
            design-review --high-risk L  --findings N --adopted N     count one design review (telemetry)
+           build start --mode subagents|single --tasks N | end --blocked N   open / close a big task's build (telemetry)
   version  [diff|applies]                                      Oro version and which guidance applies
   spec     coverage|report                                     spec AC traceability: static coverage, run verification
   setup    <status|sync|hooks|rules|apply-rules>                    project setup parts of /aaxis-oro:setup

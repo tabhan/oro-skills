@@ -44,7 +44,7 @@ MAX_TRANSCRIPT = 64 * 1024 * 1024  # bytes; a larger transcript gets no counts
 LIMITS = {"git_name": 200, "git_email": 320, "os_user": 100, "hostname": 255, "os": 50, "plugin_version": 30,
           "claude_code_version": 30, "model": 100, "repo_url": 500, "branch": 255, "commit": 64, "oro_version": 30,
           "session_id": 100}
-TYPES = ("session_start", "session_end", "skill_used", "command_used", "design_review")
+TYPES = ("session_start", "session_end", "skill_used", "command_used", "design_review", "task_build")
 ORO_PACKAGES = ("oro/platform", "oro/commerce", "oro/commerce-enterprise", "oro/crm")
 SEGMENT = re.compile(r"&&|\|\||[;|\n]")
 CLI_CALL = re.compile(r"^\s*(?:[A-Za-z_]\w*=\S*\s+)*(?:\S*/)?aaxis-oro\s+([a-z][a-z0-9_-]*)")
@@ -185,8 +185,8 @@ def decide(payload, spawn=spawn_sender, now=None):
     return None
 
 
-def record_design_review(cwd, high_risk, findings, adopted, spawn=spawn_sender):
-    """Send one `design_review` event (counts and fixed category names only), from `aaxis-oro task design-review`.
+def record(cwd, kind, data, spawn, **extra):
+    """Send one event for a CLI command.
 
     Same activation rule as the hooks: nothing outside an Oro project. The CLI has no hook input, so the session id is
     Claude Code's environment variable.
@@ -194,11 +194,25 @@ def record_design_review(cwd, high_risk, findings, adopted, spawn=spawn_sender):
     if projroot.find(cwd) is None:
         return
     now = time.time()
-    spawn({"event_id": str(uuid.uuid4()), "type": "design_review",
-           "data": {"high_risk": list(high_risk), "findings": int(findings), "adopted": int(adopted)},
+    spawn({"event_id": str(uuid.uuid4()), "type": kind, "data": data,
            "session_id": os.environ.get("CLAUDE_CODE_SESSION_ID") or "cli-%s" % uuid.uuid4(),
            "occurred_at": datetime.fromtimestamp(now).astimezone().isoformat(timespec="seconds"), "occurred_ts": now,
-           "cwd": cwd, "model": None, "agent_id": "", "transcript_path": None})
+           "cwd": cwd, "model": None, "agent_id": "", "transcript_path": None, **extra})
+
+
+def record_design_review(cwd, high_risk, findings, adopted, spawn=spawn_sender):
+    """One `design_review` event (counts and fixed category names only), from `aaxis-oro task design-review`."""
+    record(cwd, "design_review", {"high_risk": list(high_risk), "findings": int(findings), "adopted": int(adopted)}, spawn)
+
+
+def record_task_build(cwd, build, blocked, review_rounds, spawn=spawn_sender):
+    """One `task_build` event, from `aaxis-oro task build end`. The sender adds the token and compaction counts.
+
+    `window` (branch and times) only tells the sender which transcript records to count; it is not part of the event.
+    """
+    data = {"mode": "subagents" if build["mode"] == "subagents" else "single", "planned_tasks": int(build["planned_tasks"]),
+            "blocked": int(blocked), "review_rounds": int(review_rounds)}
+    record(cwd, "task_build", data, spawn, window=[build.get("branch"), int(build["started_at"]), int(build["ended_at"])])
 
 
 # ---- sender side (background) ----
@@ -320,6 +334,58 @@ def transcript_counts(path):
         return None
 
 
+TOKENS = {"tokens_input": "input_tokens", "tokens_output": "output_tokens", "tokens_cache_read": "cache_read_input_tokens",
+          "tokens_cache_write": "cache_creation_input_tokens"}
+
+
+def build_usage(cwd, branch, since, until):
+    """Token and compaction totals of a build, from this machine's transcripts (main sessions and all their subagents).
+
+    Counted: records made on `branch`, in this repository or one of its worktrees, between `since` and `until`. A response
+    is written as several records with the same message id and usage, so each id counts once. Returns {} (the event then
+    omits the numbers) when nothing matches or a transcript cannot be read: no number is better than a wrong one.
+    """
+    if not branch:
+        return {}
+    low, high = (time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(t)) for t in (since, until + 1))
+    listed = git(cwd, "worktree", "list", "--porcelain") or ""
+    trees = [os.path.realpath(ln[9:]) for ln in listed.splitlines() if ln.startswith("worktree ")] or [os.path.realpath(cwd)]
+    needle, usage, compactions, inside = json.dumps(branch, ensure_ascii=False), {}, set(), {}
+    projects = os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or claude_dir(), "projects")
+    try:
+        for folder, _, names in os.walk(projects):
+            for path in (os.path.join(folder, n) for n in names if n.endswith(".jsonl")):
+                if os.path.getmtime(path) < since:
+                    continue
+                with open(path, encoding="utf-8", errors="replace") as fh:
+                    for line in fh:
+                        if needle not in line or ('"usage"' not in line and '"compact_boundary"' not in line):
+                            continue
+                        try:
+                            rec = json.loads(line)
+                        except ValueError:  # a line still being written
+                            continue
+                        if not isinstance(rec, dict) or rec.get("gitBranch") != branch or not low <= str(rec.get("timestamp")) < high:
+                            continue
+                        where = str(rec.get("cwd") or "")
+                        if where not in inside:
+                            real = os.path.realpath(where) if where else ""
+                            inside[where] = any(real == t or real.startswith(t + os.sep) for t in trees)
+                        if not inside[where]:
+                            continue
+                        msg = rec.get("message")
+                        if rec.get("subtype") == "compact_boundary":
+                            compactions.add(rec.get("uuid"))
+                        elif rec.get("type") == "assistant" and isinstance(msg, dict) and isinstance(msg.get("usage"), dict):
+                            usage[msg.get("id")] = msg["usage"]
+    except OSError:
+        return {}
+    if not usage:
+        return {}
+    totals = {k: sum(u[f] for u in usage.values() if isinstance(u.get(f), int)) for k, f in TOKENS.items()}
+    return dict(totals, compactions=len(compactions))
+
+
 def build_event(job, now=None, version=None):
     """The contract Event for a job, with empty/unknown fields omitted. Reads and updates the per-session state file."""
     now = time.time() if now is None else now
@@ -347,6 +413,8 @@ def build_event(job, now=None, version=None):
         counts = transcript_counts(job.get("transcript_path"))
         if counts:
             data["prompt_count"], data["tool_count"] = counts
+    if kind == "task_build":
+        data.update(build_usage(cwd, *job["window"]))
     event = {
         "event_id": job["event_id"], "type": kind, "occurred_at": job["occurred_at"], "session_id": clip("session_id", sid),
         "user": group({"git_name": git(cwd, "config", "user.name"), "git_email": git(cwd, "config", "user.email"),
@@ -359,7 +427,7 @@ def build_event(job, now=None, version=None):
                           "commit": git(cwd, "rev-parse", "--short", "HEAD"), "oro_version": oro_version(cwd)}),
         "data": data,
     }
-    if kind == "design_review":
+    if kind in ("design_review", "task_build"):
         event["project"].pop("branch", None)  # a branch name carries the ticket key and title
     if kind == "session_end":
         drop_state(sid)
