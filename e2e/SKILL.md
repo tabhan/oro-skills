@@ -5,7 +5,7 @@ description: >
   USE WHENEVER writing, editing, reviewing or running e2e tests (any *.feature / *.steps.ts under a bundle's
   Tests/E2e, or the project's e2e harness command): fixtures and Alice tags, test-support actions, grid
   filters, purge/re-runnability, login sessions, Change History dialog, parallel-lane flakiness, async audit/MQ
-  waits. Critical safety rule: on a shared DB never use a truncating purge tag for real entities.
+  waits. Critical safety rule: on a shared DB never use a truncating purge tag.
 ---
 
 # e2e
@@ -38,7 +38,7 @@ explicit target (`aaxis-oro test local-test e2e ...`), never a default. Browser 
 
 ## Never
 
-- Truncate or `DELETE` without a WHERE on a shared DB; `@fixture-fresh` only for keyless test-only entities.
+- Truncate, purge or `DELETE` without a filter, or use `@fixture-fresh`; a test deletes only what it created.
 - Read or write files by host path; go through the harness/Gaufrette storage.
 - Rely on ambient dev data, fixed sleeps, hard-coded `timeout: <ms>` literals or env-specific ids.
 - Run against the local data stack: tests target `local-test` only.

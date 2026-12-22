@@ -24,20 +24,9 @@ is an **async/broker** problem, not a selector, ACL, or `dataaudit.auditable` co
 the field/entity are auditable in the live `oro_entity_config[_field]` before suspecting config; if
 they are, look at the queue.
 
-**In-harness durable fix (implemented):** each feature's `AfterAll` runs `drainProdQueue` — a
-**single** `oro:message-queue:consume --time-limit="+12 seconds"` pass against the prod env, serving
-as both settle window and drain. Oro flushes buffered audit messages on `kernel.terminate` (after
-the HTTP response returns), so a benign audit can arrive on the broker tens of seconds after the
-scenario step finishes; the consumer holds a **live subscription for the whole window** (its receive
-loop keeps polling until the time limit), so a message landing mid-window is still received and
-processed in the same pass — no separate wait needed. **Poison is detected by matching
-`EntityNotFoundException` in the captured stdout+stderr** (not by exit code — the consumer also
-exits non-zero on its normal time/message limit; a clean expiry prints only `"The limit time has
-passed."`, never that exception). Only when poison is detected does the `AfterAll` call
-`purgeProdQueue()` (`rabbitmqctl purge_queue oro.default`) and throw — the feature **fails**. Raw
-queue depth is never a fail signal. There is **no purge-before guard** — a raw-depth purge before
-consuming would race concurrent workers on the shared broker. `prodQueueDepth()` is a
-manual-diagnostic helper only — the teardown no longer calls it. To clear a pre-existing backlog by
-hand before a run: `docker exec <rabbitmq-container> rabbitmqctl purge_queue oro.default` (verify with
-`rabbitmqctl list_queues name messages_ready` → 0).
-
+**What the harness does by itself:** each feature's `AfterAll` runs `drainProdQueue`, which waits (bounded) until
+the prod queue is idle. Only when messages are pending with no consumer attached does it run a short consume pass and
+look for `EntityNotFoundException` in the output. On that poison it calls `purgeProdQueue()`, which empties the whole
+queue, and the feature does **not** fail (`support/hooks.ts`, `support/steps/console.steps.ts`; read them for the
+current timings). That full purge is existing harness behaviour, not a pattern to copy: no test, step or agent purges
+a queue (rules.md 3). If a backlog or poison still blocks a run, report it to the person.

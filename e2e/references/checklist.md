@@ -3,7 +3,7 @@
 Rule numbers are `rules.md`; conventions are `conventions.md`.
 
 - [ ] Scenarios come from ticket/spec ACs (`@spec:<ID>:AC-n`), seen red first; the final green run is by an agent that did not write them (rule 12).
-- [ ] Data: Alice fixtures, runtime-only state via a `Tests/E2e/Action/` action (rule 1); natural keys; everything the test created is cleaned, also on failure; `@fixture-fresh` only for keyless entities where `@serial` is justified (rule 3).
+- [ ] Data: Alice fixtures, runtime-only state via a `Tests/E2e/Action/` action (rule 1); natural keys; fixtures feature-exclusive and purged by the feature's own `AfterAll`; only own rows deleted, by key or id, also on failure; no `@fixture-fresh` (rule 3; parallelism.md, "Fixture teardown").
 - [ ] Grid scenarios filter first and verify the actual rows, present and excluded (rules 2, 7).
 - [ ] The seeded session is never logged out; other users and logout tests use a separate context; any Change History dialog opened is closed (rules 4, 5).
 - [ ] Real transition scenario for event/flush behaviour; no ambient data; no global clear/reindex (rules 6, 8, 9); console via the shared helper (rule 10); wide grids per rule 11.

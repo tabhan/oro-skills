@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.36.3
+
+- e2e: no full or unfiltered delete, truncate or purge, with no exceptions; `@fixture-fresh` is no longer allowed for
+  keyless entities. Each feature purges its own, feature-exclusive fixtures in teardown (the harness does not).
+- e2e: no manual `rabbitmqctl purge_queue`; the harness's own poison handling described as it is (it does not fail).
+- e2e: how a logout test gets its separate context, also in CDP mode.
+
 ## 0.36.2
 
 - Plan sources: any one of an atlas hit, a `solutions` reference or an Oro docs page is enough per extension-point

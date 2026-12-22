@@ -28,7 +28,8 @@ on the way to what it tests), must be **made parallel-safe** instead.
   per-worker login state** (`storageState`), so the cookie points at **one server session**. Closing the context
   does not undo server-side changes to it: a logout in one scenario leaves every later context of that worker with
   a dead session. Never log out the seeded session. For another user or a logout test, open a separate context with
-  an empty state (`browser.newContext({ storageState: { cookies: [], origins: [] } })`), log in there, close it.
+  an empty state (`page.context().browser().newContext({ ignoreHTTPSErrors: true, storageState: { cookies: [],
+  origins: [] } })`; the same call reaches the attached Chrome in CDP mode), log in there, close it.
 - **CDP** (attach to a real Chrome, e.g. WSL→host Chrome on `:9222`): the harness pins **one worker**, and all
   scenarios reuse `contexts()[0]` and **one tab** — one cookie jar, shared with the developer's own session. The
   harness resets some page state between scenarios, not the login. Each scenario restores its own state (login,
@@ -86,13 +87,13 @@ failing step and read the **actual HTTP response** (a `404` document, or a datag
 
 If all of these fail and the feature under test IS the shared state, see "`@serial`" above.
 
-**Shared-fixture purge hazard.** Before adding a `BeforeAll`/`AfterAll` purge to a feature's steps
-file, grep the fixture filename across every `.feature` file — if more than one feature loads the
-same `@fixture-<Bundle>:<file>.yml`, do **not** add a purge hook scoped to just one of them. The
-loader caches loaded spec-sets per worker (`loadedKeys` in `hooks.ts`) and skips reload on a cache
-hit; purging the shared rows without invalidating that cache leaves the *next* feature sharing the
-fixture believing it's still loaded, so its Background silently finds the rows gone. A fixture several
-features load is shared reference data that no single feature purges (natural-key upsert keeps it
-re-runnable). Rows a feature creates beyond it are still cleaned up (rules.md 3); a fixture that needs
-purging must be feature-exclusive.
+**Fixture teardown.** The harness purges only `@fixture-fresh` specs, which are not used (rules.md 3), so rows
+loaded by any other `@fixture-*` tag stay after the run unless the feature removes them. Every feature that loads
+fixtures therefore has its own tagged `AfterAll` in its steps file that runs, through the shared console helper in the
+test env, `aaxis:test:action load-alice-fixture <Bundle>:<file>.yml --purge-only` (deletes by natural key, from the
+same worker; it fails on a class it cannot resolve by key, see rules.md 3).
 
+**Fixtures are feature-exclusive:** no `@fixture-<Bundle>:<file>.yml` is loaded by two features (grep the filename
+across every `.feature` file). Besides deleting another feature's rows, a purge leaves the loader's per-worker cache
+(`loadedKeys` in `hooks.ts`) believing the set is still loaded, so a later load of the same set on that worker is
+skipped. The same applies to repeating one feature in one worker (`--repeat-each`): its rows are not reloaded.

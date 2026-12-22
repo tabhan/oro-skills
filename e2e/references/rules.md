@@ -5,7 +5,7 @@
    `@fixture-<Bundle>:<file>.yml` feature tag (e.g. `@fixture-AcmeProductBundle:product_filters.yml`);
    the harness loads them in the test env before the feature runs. Prefer setting an entity's
    **native columns/JSON directly in the fixture** over driving runtime side effects — fixtures
-   purge cleanly and are deterministic. Fall back to a **test-support action** only when the state
+   can be torn down by natural key and are deterministic. Fall back to a **test-support action** only when the state
    can't be expressed as stored data (e.g. an Oro **workflow transition log**, which needs real
    transitions to exist; a datagrid export; a reindex through Oro's real delete/duplicate handlers;
    impersonating a user to read its scope).
@@ -25,26 +25,19 @@
    fixture owns** — so present/absent assertions are deterministic and the fixture rows are pinned
    to page 1. Never assert on an unfiltered grid.
 
-3. **Data hygiene: test data must not leak.** A test cleans what it created, also on failure (an `After`/`AfterAll`
-   hook or test-action teardown, never a last scenario step that a failure skips). This is the one statement of
-   that rule. Re-runnability comes from the loader's **natural-key upsert**: on load it deletes the rows matching each
-   fixture object's unique key (sku, username, product+localization, …) and re-persists them, so re-running never
-   stacks duplicates. Give every fixture entity a **natural/unique key** so both this "purge-before" and the cleanup
-   after are scoped to the test's own rows.
-   ⚠️ **Do NOT use a "fresh"/truncate purge tag (e.g. `@fixture-fresh`) for fixtures that contain
-   real/shared entities (Product, User, Role, Localization, …).** On a shared DB such a tag typically
-   runs `DELETE <Entity>` with **no WHERE — a full table truncation** — and because the Playwright
-   harness has **no DB isolation/rollback**, it would permanently wipe the entire catalog / all users.
-   A truncating tag is only safe for **test-only entities that have no natural key** (autoincrement-id
-   only) and whose table you genuinely want emptied. For real entities delete only your own rows by key or id —
-   never truncate. The harness also **requires `@serial` with `@fixture-fresh`** and throws on an unpaired one
-   (`support/hooks.ts`), so the tag is only available where `@serial` itself is justified (parallelism.md,
-   "`@serial`"); it is never a reason to add `@serial`.
+3. **Data hygiene: test data must not leak.** A test deletes only what it created, also when it fails (an
+   `After`/`AfterAll` hook or test-action teardown, never a last scenario step that a failure skips), and nothing is
+   left behind after a run. This is the one statement of that rule. Teardown by natural key or id is the only purge:
+   **never a full or unfiltered delete, truncate or purge, with no exceptions.** So `@fixture-fresh`
+   (`--purge-classes`: `DELETE` with no `WHERE`) is never used, also not for test-only or keyless entities.
+   Give every fixture entity a **natural/unique key** the test owns: the loader's upsert deletes the rows matching it
+   on load (re-runs never stack), and `--purge-only` deletes by it in teardown (`parallelism.md`, "Fixture
+   teardown"). Rows without a key are created by a test-support action, whose teardown deletes them by id.
 
 4. **Never log out the seeded session; each scenario restores its own state.** Every launched-browser context is
    seeded with one login state per worker, so those scenarios share one **server session**: no scenario signs it out
    (`I logout`, `/user/logout`). A logout test, or acting as another user, uses a **separate context** with its own
-   login, closed afterwards. In CDP mode all scenarios share one context and tab, so each restores what it changed
+   login, closed afterwards, in CDP mode too. In CDP mode all scenarios share one context and tab, so each restores what it changed
    (login, dialogs, viewport), also on failure. Mechanics: `parallelism.md`, "Browser isolation".
 
 5. **Always close the Change History dialog in any scenario that opens it.** Change History is a
