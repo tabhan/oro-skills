@@ -4,7 +4,6 @@ Only setup projects (`.oro-ai/config.json` present) are in scope; everything els
 Mechanics and the escape hatch: README "Ticket process".
 """
 import argparse
-import hashlib
 import os
 import re
 import subprocess
@@ -42,24 +41,26 @@ USER_VISIBLE = re.compile(
     r"|/Resources/config/oro/(?:datagrids|layouts|routing|api|workflows|actions|operations|navigation|system_configuration|"
     r"emails|email_templates)[^/]*\.ya?ml$|/Resources/config/(?:routing|oro/routing)[^/]*\.ya?ml$|/Resources/views/)")
 USER_VISIBLE_EXCLUDE = re.compile(r"/Tests/|/Migrations/Data/Demo/")
-# SMALL change (no architect-gate agent, no verdict file needed): at most SMALL_FILES changed files outside `.oro-ai/` and
+# SMALL change (`task small`): at most SMALL_FILES changed files outside `.oro-ai/` and
 # none on a risk path (same list /aaxis-oro:review uses to pick opus) or adding a risk construct.
 SMALL_FILES = 3
 RISK_PATH = re.compile(r"/Migrations/|acl|security|workflows?\.ya?ml|/workflows/|Interceptor", re.I)
 RISK_CONTENT = re.compile(r"^\+.*(?:decorates:|aaxis_aspect\.interceptor|acl_resource|permission)", re.M)
-# High-risk since a review, whatever the size: RISK_PATH/RISK_CONTENT above plus these (wider than the SMALL gate's lists).
+# High-risk since a review, whatever the size: RISK_PATH/RISK_CONTENT above plus these (wider than the SMALL lists).
 STALE_PATH = re.compile(r"(?:^|/)composer\.(?:json|lock)$|(?i:permission)")
 # ACL attributes/annotations and permission checks: removing one is as risky as adding it.
 STALE_ACL = re.compile(r"#\[Acl|@Acl|isGranted|is_granted")
 STALE_EXEMPT = re.compile(r"^\.oro-ai/|\.md$|(?:^|/)(?:Tests|tests)/|/translations/")
 BASES = ("origin/develop", "develop", "origin/main", "main", "origin/master", "master")
 STATUS_STUB = "# %s status\n\nOne line per milestone (date, step, result).\n\n- [ ] plan written (plan.md)\n" \
-              "- [ ] architect-gate verdict saved (architect-gate.md)\n- [ ] e2e scenario red (user-visible changes; else n/a)\n- [ ] implementation green\n" \
+              "- [ ] plan approved by the person (design-reviewer first when High-risk items is not none)\n- [ ] e2e scenario red (user-visible changes; else n/a)\n- [ ] implementation green\n" \
               "- [ ] review check / verification\n"
 PLAN_STUB = "# %s plan\n\n## Root cause\n\nEvidence (file:line, log, reproduction), the layer it lives in (code / test / data / environment / " \
             "config / upstream) and why the change fixes that layer, not a symptom (process rule \"Root cause before " \
             "fix\"). A feature with no defect writes `n/a - feature`.\n\n## Extension points\n\nFor each choice: mechanism, source (`aaxis-oro atlas <sub> <term>` -> file:line, " \
-            "an `aaxis-oro:solutions` reference, an Oro docs URL).\n\n## Tests\n\nThe e2e scenario(s) written first for user-visible behaviour; for a pure backend change, the unit/functional test or `n/a - no user-visible change`.\n"
+            "an `aaxis-oro:solutions` reference, an Oro docs URL).\n\n## High-risk items\n\nReplace with `High-risk items: none`, or the list: new module or table, migration, "\
+            "permissions/security, workflow, core service or route override, new dependency (configuration alone is not "\
+            "high-risk).\n\nHigh-risk items: \n\n## Tests\n\nThe e2e scenario(s) written first for user-visible behaviour; for a pure backend change, the unit/functional test or `n/a - no user-visible change`.\n"
 
 
 def git(root, *args):
@@ -109,50 +110,6 @@ def verdict_of(text):
         if state == "skipped" and not reason:
             state = "no-verdict"
     return state, reason
-
-
-def gate_state(root, key):
-    """Verdict of .oro-ai/task/<KEY>/architect-gate.md (see verdict_of)."""
-    return verdict_of(read_text(os.path.join(task_dir(root, key), "architect-gate.md")))
-
-
-APPROVED_SECTION = re.compile(r"^Approved-Section:[ \t]*(.+?)[ \t]*=[ \t]*([0-9a-f]{12})[ \t]*$", re.M)
-HEADING = re.compile(r"^#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*$", re.M)
-
-
-def plan_sections(text):
-    """{heading: 12-hex hash of the section body} of a plan.md (text before the first heading is skipped)."""
-    marks = list(HEADING.finditer(text or ""))
-    found = {}
-    for i, m in enumerate(marks):
-        body = text[m.end():marks[i + 1].start() if i + 1 < len(marks) else len(text)]
-        found[m.group(1).strip()] = hashlib.sha256(" ".join(body.split()).encode()).hexdigest()[:12]
-    return found
-
-
-def gate_diff(root, key):
-    """(approved?, {'changed': [...], 'new': [...], 'removed': [...], 'unchanged': [...]}) of plan.md against the sections
-    recorded in architect-gate.md by the last approved verdict. approved? is False when nothing was recorded: gate the
-    whole plan then; otherwise the architect-gate re-reviews only 'changed' and 'new' sections."""
-    gate = read_text(os.path.join(task_dir(root, key), "architect-gate.md")) or ""
-    before = {h: d for h, d in APPROVED_SECTION.findall(gate)}
-    now = plan_sections(read_text(os.path.join(task_dir(root, key), "plan.md")) or "")
-    diff = {"changed": [h for h in now if h in before and before[h] != now[h]], "new": [h for h in now if h not in before],
-            "removed": [h for h in before if h not in now], "unchanged": [h for h in now if before.get(h) == now[h]]}
-    return bool(before), diff
-
-
-def record_gate_sections(root, key):
-    """Replace the `Approved-Section:` lines of an approved architect-gate.md with the current plan.md sections; True on success."""
-    path = os.path.join(task_dir(root, key), "architect-gate.md")
-    text = read_text(path)
-    if verdict_of(text)[0] != "approved":
-        return False
-    text = APPROVED_SECTION.sub("", text).rstrip("\n") + "\n"
-    lines = "".join("Approved-Section: %s = %s\n" % (h, d) for h, d in plan_sections(read_text(os.path.join(task_dir(root, key), "plan.md")) or "").items())
-    with open(path, "w", encoding="utf-8") as fh:
-        fh.write(text + "\n" + lines)
-    return True
 
 
 def review_delta(root, reviewed):
@@ -365,11 +322,6 @@ def small_reason(root, paths, added_text=""):
     return ""
 
 
-def is_small_change(root, paths, added_text=""):
-    """True for a SMALL change (see small_reason); SMALL changes are exempt from the architect-gate."""
-    return not small_reason(root, paths, added_text)
-
-
 def is_prod(path):
     return bool(PROD_FILE.search(path)) and not NOT_PROD.search(path) and not E2E_FILE.search(path)
 
@@ -380,7 +332,7 @@ def is_user_visible(path):
 
 
 def evidence(root, key, paths):
-    """Lines describing missing per-ticket evidence for the given changed paths (gate handled by the caller)."""
+    """Lines describing missing per-ticket evidence for the given changed paths."""
     lines = []
     if not os.path.isfile(os.path.join(task_dir(root, key), "STATUS.md")):
         lines.append("no .oro-ai/task/%s/STATUS.md; run: aaxis-oro task init %s" % (key, key))
@@ -489,9 +441,51 @@ def timing_report(root, key):
     return out
 
 
+# Fixed category names of a design review (telemetry `design_review`), one per kind of high-risk item.
+RISK_CATEGORIES = ("module_or_table", "migration", "security", "workflow", "core_override", "dependency")
+# Removed with the architect gate; synced rule blocks of older projects still call them, so they succeed and do nothing.
+RETIRED = ("gate-diff", "gate-record")
+
+
+def design_review(root, argv):
+    """`task design-review`: count one design review after the person decided (telemetry only, nothing is stored)."""
+    ap = argparse.ArgumentParser(prog="aaxis-oro task design-review", description=design_review.__doc__)
+    ap.add_argument("--categories", required=True, help="comma-separated: " + ",".join(RISK_CATEGORIES))
+    ap.add_argument("--findings", required=True, type=int, help="findings the review reported")
+    ap.add_argument("--adopted", required=True, type=int, help="findings the person adopted")
+    ap.add_argument("--project")
+    try:
+        a = ap.parse_args(argv)
+    except SystemExit as exc:
+        return 64 if exc.code else 0
+    cats = sorted({c.strip() for c in a.categories.split(",") if c.strip()})
+    if not cats or set(cats) - set(RISK_CATEGORIES) or not 0 <= a.adopted <= a.findings:
+        sys.stderr.write("aaxis-oro task design-review: categories from %s; 0 <= adopted <= findings\n" % ",".join(RISK_CATEGORIES))
+        return 64
+    root = _require_project(a.project or root)
+    if root is None:
+        return 0
+    try:
+        hooks = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "hooks")
+        if hooks not in sys.path:
+            sys.path.insert(0, hooks)
+        import telemetry
+        telemetry.record_design_review(root, cats, a.findings, a.adopted)
+        print("design review counted: %d finding(s), %d adopted" % (a.findings, a.adopted))
+    except Exception as exc:  # noqa: BLE001 - telemetry never fails the caller
+        sys.stderr.write("aaxis-oro task: warning: %s\n" % exc)
+    return 0
+
+
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if argv[:1] == ["design-review"]:
+        return design_review(None, argv[1:])
+    if argv and argv[0] in RETIRED:
+        print("task %s: retired (no architect gate any more); run: aaxis-oro setup sync" % argv[0])
+        return 0
     ap = argparse.ArgumentParser(prog="aaxis-oro task", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("action", choices=("init", "check", "gate-diff", "gate-record", "small", "phase", "timing"))
+    ap.add_argument("action", choices=("init", "check", "small", "phase", "timing", "design-review"))
     ap.add_argument("key", nargs="?", help="ticket key; default: from the branch name")
     ap.add_argument("rest", nargs="*", help="phase: <name> start|end; timing: none")
     ap.add_argument("--note")
@@ -528,26 +522,10 @@ def main(argv=None):
         made = init(root, key)
         print("task %s: %s" % (key, ("created " + ", ".join(made)) if made else "exists"))
         return 0
-    if a.action == "gate-record":
-        ok = record_gate_sections(root, key)
-        print("task %s: %s" % (key, "recorded the approved plan sections in architect-gate.md" if ok else "architect-gate.md is not approved; nothing recorded"))
-        return 0 if ok else 1
-    if a.action == "gate-diff":
-        recorded, diff = gate_diff(root, key)
-        if not recorded:
-            print("task %s: no approved sections recorded: gate the whole plan" % key)
-        else:
-            print("task %s: re-gate only changed/new sections\n" % key + "\n".join("%s: %s" % (k, "; ".join(v) or "-") for k, v in diff.items()))
-        return 0
-    state, reason = gate_state(root, key)
     staged = (git(root, "diff", "--cached", "--name-only") or "").splitlines()
     problems = evidence(root, key, branch_files(root) + staged)
     rp = review_problem(root, key)
     problems += [rp] if rp else []
     warning = root_cause_problem(root, key)
-    if state not in ("approved", "skipped") and not is_small_change(root, branch_files(root) + staged,
-                                                                    git(root, "diff", "--cached", "-U0") or ""):
-        problems.insert(0, "architect-gate: %s (.oro-ai/task/%s/architect-gate.md needs 'Verdict: approved'; SMALL changes of at most 3 files with no risk path are exempt)" % (state, key))
-    print("\n".join(problems + ([warning] if warning else []) + ["task %s: %s (gate %s%s)" % (key, "incomplete" if problems else "ok", state,
-                                                            ": " + reason if reason else "")]))
+    print("\n".join(problems + ([warning] if warning else []) + ["task %s: %s" % (key, "incomplete" if problems else "ok")]))
     return 1 if problems else 0

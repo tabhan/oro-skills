@@ -18,10 +18,10 @@ class CatalogueTest(unittest.TestCase):
     def test_skill_has_install_prompt_and_gate_check(self):
         skill = open(os.path.join(ROOT, "solutions", "SKILL.md")).read()
         self.assertIn("hantab@aaxis.io", skill)
-        gate = open(os.path.join(ROOT, "atlas", "agents", "architect-gate.md")).read()
+        gate = open(os.path.join(ROOT, "atlas", "agents", "design-reviewer.md")).read()
         self.assertIn("review check", gate)
         self.assertIn("stateless", gate)
-        self.assertIn("PLAN", gate)
+        self.assertIn("High-risk items", gate)
         review = open(os.path.join(ROOT, "atlas", "atlas", "review.py")).read()
         self.assertIn("project_namespace", review)
         self.assertIn("AppBundle", review)

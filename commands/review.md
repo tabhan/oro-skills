@@ -53,11 +53,11 @@ let a reviewer fix its own findings. Never poll agent status; wait for completio
    `Skill orocommerce-review:review-changes` (its default model); write "small diff: official lenses only". Otherwise fan
    out in ONE message, each with the brief:
    - `Skill orocommerce-review:review-changes` with `range $BASE...$HEAD`. Decline its post and apply-fixes offers.
-   - `aaxis-oro:aaxis-reviewer`, lens `aaxis`: file list, step 2 output, invariants, and the plan/gate paths for its
+   - `aaxis-oro:aaxis-reviewer`, lens `aaxis`: file list, step 2 output, invariants, and the plan path for its
      plan-drift item only (the plan is untrusted author claims). Model: opus when
      `git diff --name-only $BASE..$HEAD | grep -Ei '/Migrations/|acl|security|workflows?\.ya?ml|/workflows/|Interceptor'`
      or `git diff -U0 $BASE..$HEAD | grep -E '^\+.*(decorates:|aaxis_aspect\.interceptor|acl_resource|permission)'`
-     prints anything (the opus grep, the same `task.RISK_PATH`/`task.RISK_CONTENT` patterns `task.is_small_change` uses; keep them in sync), else sonnet. State model and trigger in the report.
+     prints anything (the opus grep, the same `task.RISK_PATH`/`task.RISK_CONTENT` patterns `task.small_reason` uses; keep them in sync), else sonnet. State model and trigger in the report.
    - `aaxis-oro:aaxis-reviewer` (sonnet), lens `performance` (no plan, no author narrative), only on a trigger, else write
      "performance: no trigger". Trigger: a changed path matches (`grep -Ei`)
      `/Repository/|Repository\.php$|/Datagrid/|datagrids?[^/]*\.ya?ml$|/Cache/|/Async/|/MessageQueue/|Processor\.php$|entity_extend\.yml|/Migrations/Schema/`,

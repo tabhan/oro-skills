@@ -30,7 +30,7 @@ bundle's own `README.md`; read it, never restate it from recall.
 - No real feature in `AppBundle` and never depend on it ([../poc-appbundle.md](../poc-appbundle.md), which holds the `AppBundle` check).
 - Never edit `vendor/` or fork an Aaxis bundle into the project; ask for a bundle fix.
 
-## Review check (review and architect gate)
+## Review check (design and code review)
 
 Read the project namespace from `.oro-ai/local-env/env.yml` (`project_namespace`), then:
 

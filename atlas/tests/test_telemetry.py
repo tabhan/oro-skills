@@ -13,6 +13,7 @@ import unittest
 HOOKS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "hooks")
 REPO = os.path.abspath(os.path.join(HOOKS, "..", ".."))
 sys.path.insert(0, HOOKS)
+sys.path.insert(0, os.path.dirname(HOOKS))
 
 import telemetry as T  # noqa: E402
 
@@ -26,7 +27,8 @@ GROUPS = {"user": {"git_name", "git_email", "os_user"},
           "client": {"hostname", "os", "plugin_version", "claude_code_version", "model"},
           "project": {"repo_url", "branch", "commit", "oro_version"}}
 DATA = {"session_start": {"source"}, "session_end": {"reason", "duration_s", "prompt_count", "tool_count"},
-        "skill_used": {"name"}, "command_used": {"name"}}
+        "skill_used": {"name"}, "command_used": {"name"},
+        "design_review": {"categories", "findings", "adopted"}}
 
 
 def validate(test, event):
@@ -527,6 +529,29 @@ class ProcessTest(Base):
         for root, _, files in os.walk(self.home):
             for f in files:
                 self.assertTrue(root.startswith(os.path.join(self.home, ".claude")))
+
+
+class DesignReviewTest(Base):
+    def record(self, cwd):
+        jobs = []
+        T.record_design_review(cwd, ["migration", "security"], 3, 1, spawn=jobs.append)
+        return jobs
+
+    def test_event_carries_counts_and_categories_but_no_branch(self):
+        event = T.build_event(self.record(self.proj)[0])
+        validate(self, event)
+        self.assertEqual(event["data"], {"categories": ["migration", "security"], "findings": 3, "adopted": 1})
+        self.assertNotIn("branch", event["project"])
+        self.assertNotIn("ABC-1", json.dumps(event))
+
+    def test_outside_an_oro_project_nothing_is_sent(self):
+        self.assertEqual(self.record(self.tmp.name), [])
+
+    def test_cli_rejects_unknown_categories_and_impossible_counts(self):
+        from atlas import task
+        for cats, found, adopted in (("ticket text", "1", "0"), ("", "1", "0"), ("security", "1", "2"), ("security", "-1", "-1")):
+            code = task.main(["design-review", "--categories", cats, "--findings", found, "--adopted", adopted])
+            self.assertEqual(code, 64, (cats, found, adopted))
 
 
 class WiringTest(unittest.TestCase):

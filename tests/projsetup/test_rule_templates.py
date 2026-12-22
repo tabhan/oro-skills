@@ -22,7 +22,7 @@ class RuleTemplatesTest(unittest.TestCase):
 
     def test_enforcement_facts_stay_in_the_synced_block(self):
         process = read(os.path.join(TPL, "process-rules.md"))
-        for needle in ("aaxis-oro task init", "architect-gate.md", "seen red", "task check", "review check", "git push",
+        for needle in ("aaxis-oro task init", "aaxis-oro:design-reviewer", "High-risk items: none", "wait for their approval", "seen red", "task check", "review check", "git push",
                        "covers HEAD", "Stop hook", "Verdict: skipped", "## Root cause", "three failed fix attempts",
                        "Never weaken,", "Deploy notes"):
             self.assertIn(needle, process)

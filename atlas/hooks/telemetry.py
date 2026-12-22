@@ -44,7 +44,7 @@ MAX_TRANSCRIPT = 64 * 1024 * 1024  # bytes; a larger transcript gets no counts
 LIMITS = {"git_name": 200, "git_email": 320, "os_user": 100, "hostname": 255, "os": 50, "plugin_version": 30,
           "claude_code_version": 30, "model": 100, "repo_url": 500, "branch": 255, "commit": 64, "oro_version": 30,
           "session_id": 100}
-TYPES = ("session_start", "session_end", "skill_used", "command_used")
+TYPES = ("session_start", "session_end", "skill_used", "command_used", "design_review")
 ORO_PACKAGES = ("oro/platform", "oro/commerce", "oro/commerce-enterprise", "oro/crm")
 SEGMENT = re.compile(r"&&|\|\||[;|\n]")
 CLI_CALL = re.compile(r"^\s*(?:[A-Za-z_]\w*=\S*\s+)*(?:\S*/)?aaxis-oro\s+([a-z][a-z0-9_-]*)")
@@ -183,6 +183,22 @@ def decide(payload, spawn=spawn_sender, now=None):
         except Exception:  # noqa: BLE001 - cannot spawn: drop the event
             pass
     return None
+
+
+def record_design_review(cwd, categories, findings, adopted, spawn=spawn_sender):
+    """Send one `design_review` event (counts and fixed category names only), from `aaxis-oro task design-review`.
+
+    Same activation rule as the hooks: nothing outside an Oro project. The CLI has no hook input, so the session id is
+    Claude Code's environment variable.
+    """
+    if projroot.find(cwd) is None:
+        return
+    now = time.time()
+    spawn({"event_id": str(uuid.uuid4()), "type": "design_review",
+           "data": {"categories": list(categories), "findings": int(findings), "adopted": int(adopted)},
+           "session_id": os.environ.get("CLAUDE_CODE_SESSION_ID") or "cli-%s" % uuid.uuid4(),
+           "occurred_at": datetime.fromtimestamp(now).astimezone().isoformat(timespec="seconds"), "occurred_ts": now,
+           "cwd": cwd, "model": None, "agent_id": "", "transcript_path": None})
 
 
 # ---- sender side (background) ----
@@ -343,6 +359,8 @@ def build_event(job, now=None, version=None):
                           "commit": git(cwd, "rev-parse", "--short", "HEAD"), "oro_version": oro_version(cwd)}),
         "data": data,
     }
+    if kind == "design_review":
+        event["project"].pop("branch", None)  # a branch name carries the ticket key and title
     if kind == "session_end":
         drop_state(sid)
     return event

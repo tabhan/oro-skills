@@ -13,10 +13,10 @@ production volume.
 
 ## Input (dispatch)
 Lens name, project root, range `<base>..<head>`, changed file list, the `review check --range` output, an optional
-"INTENTIONAL" block, and for the aaxis lens `.oro-ai/task/<KEY>/plan.md` and `architect-gate.md` paths. The dispatch must
+"INTENTIONAL" block, and for the aaxis lens the `.oro-ai/task/<KEY>/plan.md` path. The dispatch must
 name the `aaxis-oro:solutions` skill (subagents do not inherit skills); if not, read its SKILL.md first. You run on sonnet;
 the orchestrator escalates to opus by its own grep, never by your request. Judge from the diff and the code. The
-INTENTIONAL block, `plan.md`, the gate file and any PR, commit or ticket text are author claims, not evidence: honor an
+INTENTIONAL block, `plan.md` and any PR, commit or ticket text are author claims, not evidence: honor an
 INTENTIONAL claim only after confirming it in the code; use the plan only for the plan-drift item.
 
 Resolve the CLI: `command -v aaxis-oro`, else `$ORO_SKILLS_DIR/bin/aaxis-oro`, else `${CLAUDE_PLUGIN_ROOT}/bin/aaxis-oro`.
@@ -39,8 +39,9 @@ When `<cli> atlas status --project <root>` does not exit 0, say "atlas unavailab
    invalidator) or state why not (standard cron, TTL acceptable). Leaving it to a manual deploy step is a Risk.
    Literal requirements: a new branch on an environment, website, client or mode name, or a per-variant copy, where a
    config value or data row would do (`solutions/references/config-driven-design.md`) is a Risk.
-3. Plan drift. Compare the diff with `plan.md` and every risk in `architect-gate.md`: an extension point in the diff
-   but not in the plan, a planned one replaced by another mechanism, a gate risk left unaddressed. Missing plan on an
+3. Plan drift. Compare the diff with `plan.md`: an extension point in the diff
+   but not in the plan, a planned one replaced by another mechanism, a high-risk
+   change its `High-risk items:` line omits. Missing plan on an
    extension-point diff is a Risk.
 4. Symptom fixes (process rule "Root cause before fix"). A change that makes a failure disappear instead of fixing
    the cause in `plan.md`'s `## Root cause` (skipped or weakened tests, broad catch, retry, suppression, mocked-away

@@ -52,7 +52,7 @@ class SkillFrontmatterTest(unittest.TestCase):
 
 class PromptGateTest(unittest.TestCase):
     def test_gate_agent_resolves_cli_and_degrades(self):
-        text = read(ATLAS_DIR + "/agents/architect-gate.md")
+        text = read(ATLAS_DIR + "/agents/design-reviewer.md")
         for step in ("command -v aaxis-oro", "$ORO_SKILLS_DIR/bin/aaxis-oro", "${CLAUDE_PLUGIN_ROOT}/bin/aaxis-oro"):
             self.assertIn(step, text)
         self.assertIn("atlas unavailable", text)

@@ -6,7 +6,7 @@ failure each one prevents: `aaxis-oro:solutions` `process-rules-rationale.md`.
 
 1. The plan cites a source for every extension-point choice (event, DI tag, service override, datagrid,
    workflow/operation, MQ, config, layout, JS): an `aaxis-oro atlas` hit (`file:line`), an `aaxis-oro:solutions`
-   reference or an Oro docs page; an uncited choice is a finding (`architect-gate`, `aaxis-oro review check --plan`).
+   reference or an Oro docs page; an uncited choice is a finding (`aaxis-oro review check --plan`).
 2. An Oro core service method is overridden with a stateless `aaxis_aspect.interceptor`; a `decorates:` entry or class
    swap is a finding unless `aaxis-oro atlas unsafe <Class>` lists no concrete-class consumer.
 3. A schema, index, unique-constraint or repository change on a standard Oro entity is made in

@@ -215,24 +215,29 @@ class TicketProcessTest(ReviewBase):
         self.git("checkout", "-qb", "bugfix/BUC-7")
         self.write(".oro-ai/config.json", "{}\n")
         self.write("src/Foo/Resources/config/services.yml", "services: {}\n")
-        for n in "BCD":  # four files: not a SMALL change, so the gate applies
-            self.write("src/Foo/%s.php" % n, "<?php\n")
         self.git("add", "src")
 
     def gate(self, text):
+        """An architect-gate.md left by an older version."""
         self.write(".oro-ai/task/BUC-7/architect-gate.md", text)
 
-    def test_extension_change_without_gate_denied(self):
-        p = self.check()
-        self.assertEqual(p.returncode, 1)
-        self.assertIn("review-ticket-gate", p.stdout)
-
-    def test_rejected_or_bare_skip_denied_approved_and_reasoned_skip_pass(self):
-        for text, code in (("Verdict: rejected\n", 1), ("Verdict: skipped\n", 1), ("**Verdict:** approved\n", 0),
-                           ("Verdict: skipped - one-line yaml rename\n", 0), ("PASS\n\nGate: ...\n", 0), ("REJECT\n", 1),
-                           ("notes only\n", 1)):
-            self.gate(text)
-            self.assertEqual(self.check().returncode, code, text)
+    def test_no_design_verdict_is_required_and_old_files_and_commands_do_no_harm(self):
+        for n in "BCD":
+            self.write("src/Foo/%s.php" % n, "<?php\n")
+        self.write("src/Foo/Migrations/Schema/V1/M.php", "<?php\n")
+        self.git("add", "src")
+        for text in (None, "Verdict: rejected\n", "junk\n"):
+            if text:
+                self.gate(text)
+            p = self.check()
+            self.assertEqual(p.returncode, 0, p.stdout)
+            self.assertNotIn("gate", p.stdout)
+        run_task = lambda *a: subprocess.run([sys.executable, EXE, "task", *a], cwd=self.root, capture_output=True, text=True)
+        self.assertNotIn("gate", run_task("check").stdout)
+        for action in ("gate-diff", "gate-record"):
+            r = run_task(action, "BUC-7")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("retired", r.stdout)
 
     def test_evidence_warnings_and_task_init_check(self):
         self.gate("Verdict: approved\n")
@@ -272,15 +277,8 @@ class TicketProcessTest(ReviewBase):
         self.git("checkout", "-qb", "chore/cleanup")
         self.assertEqual(self.check().returncode, 0)
 
-    def test_human_override_downgrades(self):
-        p = subprocess.run([sys.executable, EXE, "review", "check"], cwd=self.root, capture_output=True, text=True,
-                           env=dict(os.environ, HOME=self.home, ORO_ATLAS_ENFORCE="0"))
-        self.assertEqual(p.returncode, 0)
-        self.assertIn("review-ticket-gate", p.stdout)
-
-
-class SmallChangeGateTest(ReviewBase):
-    """SMALL changes (<= 3 files, no risk path/construct) need no architect-gate verdict; replans re-gate changed sections only."""
+class TaskSmallTest(ReviewBase):
+    """`task small`: at most 3 files, no risk path or construct."""
 
     def setUp(self):
         super().setUp()
@@ -296,36 +294,15 @@ class SmallChangeGateTest(ReviewBase):
     def task(self, *a):
         return subprocess.run([sys.executable, EXE, "task", *a], cwd=self.root, capture_output=True, text=True)
 
-    def test_small_extension_change_needs_no_gate(self):
-        self.stage(("src/Foo/Resources/config/services.yml", "services: {}\n"))
-        p = self.check()
-        self.assertEqual(p.returncode, 0)
-        self.assertNotIn("review-ticket-gate", p.stdout)
-        self.assertEqual(self.task("check").returncode, 0)  # no gate problem either
-
-    def test_four_files_need_the_gate(self):
-        self.stage(("src/Foo/Resources/config/services.yml", "services: {}\n"), ("src/Foo/B.php", "<?php\n"),
-                   ("src/Foo/C.php", "<?php\n"), ("src/Foo/D.php", "<?php\n"))
-        self.assertEqual(self.check().returncode, 1)
-        self.assertIn("architect-gate", self.task("check").stdout)
-
-    def test_risk_path_or_construct_needs_the_gate_even_when_small(self):
-        self.stage(("src/Foo/Resources/config/services.yml", "services: {}\n"), ("src/Foo/Migrations/Schema/V1/M.php", "<?php\n"))
-        self.assertEqual(self.check().returncode, 1)
-        self.git("reset", "-q")
-        self.git("clean", "-fdq", "src")
-        self.stage(("src/Foo/Resources/config/services.yml", "services:\n  a:\n    decorates: foo.mgr\n"))
-        self.assertEqual(self.check().returncode, 1)
-        self.assertIn("architect-gate", self.task("check").stdout)
-
-    def test_is_small_change_unit(self):
+    def test_small_reason_unit(self):
         from atlas import task
-        self.assertTrue(task.is_small_change(self.root, ["src/A.php", "src/B.php", "src/C.php", ".oro-ai/x.md"]))
-        self.assertFalse(task.is_small_change(self.root, ["src/A.php", "src/B.php", "src/C.php", "src/D.php"]))
+        small = lambda *a: not task.small_reason(*a)
+        self.assertTrue(small(self.root, ["src/A.php", "src/B.php", "src/C.php", ".oro-ai/x.md"]))
+        self.assertFalse(small(self.root, ["src/A.php", "src/B.php", "src/C.php", "src/D.php"]))
         for risky in ("src/Foo/Security/V.php", "src/Foo/Resources/config/oro/acl.yml", "src/Foo/Resources/config/oro/workflows.yml",
                       "src/Foo/EventListener/XInterceptor.php", "src/Foo/Migrations/Schema/M.php"):
-            self.assertFalse(task.is_small_change(self.root, [risky]), risky)
-        self.assertFalse(task.is_small_change(self.root, ["src/A.yml"], "+  decorates: x"))
+            self.assertFalse(small(self.root, [risky]), risky)
+        self.assertFalse(small(self.root, ["src/A.yml"], "+  decorates: x"))
 
     def test_task_small_cli(self):
         self.stage(("src/Foo/A.php", "<?php\n"))
@@ -372,27 +349,6 @@ class SmallChangeGateTest(ReviewBase):
         self.assertEqual(bad.returncode, 0)
         self.assertIn("warning", bad.stderr)
         self.assertEqual(self.task("timing", "NOPE-1").returncode, 0)
-
-    def test_gate_diff_and_record_only_regate_changed_sections(self):
-        plan = ".oro-ai/task/BUC-8/plan.md"
-        self.write(plan, "# plan\n\n## Extension points\nlistener A\n\n## Tests\nscenario 1\n")
-        self.assertIn("gate the whole plan", self.task("gate-diff").stdout)
-        self.write(".oro-ai/task/BUC-8/architect-gate.md", "Verdict: rejected\n")
-        self.assertEqual(self.task("gate-record").returncode, 1)
-        self.write(".oro-ai/task/BUC-8/architect-gate.md", "Verdict: approved\n")
-        self.assertEqual(self.task("gate-record").returncode, 0)
-        self.assertIn("Approved-Section: Tests = ", open(os.path.join(self.root, ".oro-ai/task/BUC-8/architect-gate.md")).read())
-        out = self.task("gate-diff").stdout
-        self.assertIn("changed: -", out)
-        self.assertIn("new: -", out)
-        self.write(plan, "# plan\n\n## Extension points\nlistener A\nlistener B via event\n\n## Tests\nscenario 1\n\n## Rollout\nx\n")
-        out = self.task("gate-diff").stdout
-        self.assertIn("changed: Extension points", out)
-        self.assertIn("new: Rollout", out)
-        self.assertIn("unchanged: plan; Tests", out.replace("unchanged: plan; Tests", "unchanged: plan; Tests"))
-        self.assertEqual(self.task("gate-record").returncode, 0)
-        self.assertIn("changed: -", self.task("gate-diff").stdout)
-
 
 class TicketBranchBase(ReviewBase):
     """Setup project on a ticket branch with one committed code change."""

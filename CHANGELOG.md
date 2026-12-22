@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.33.0
+
+- The architect gate is gone: no `architect-gate.md` verdict, no plan section hashes, no `task gate-diff`/`gate-record`, and neither commit nor `task check` asks for one. Old files are ignored; the two commands now only say they are retired.
+- New: plans carry `High-risk items: none` or the list; a high-risk plan gets one advisory review by `aaxis-oro:design-reviewer` (was `architect-gate`), and the person approves every plan before implementation.
+- New telemetry event `design_review` (counts and category names only), recorded with `aaxis-oro task design-review`. The ingest service must accept it first, else it is dropped. Remove the review if after about 10 of them findings are basically never adopted.
+- Run `aaxis-oro setup sync` to update the rule blocks; until then old rule text still names the removed agent.
+
 ## 0.32.0
 
 - Cheaper review: a change under `config/` no longer expires a verdict by itself (security, ACL, workflow files and added risk constructs still do; the 20-line limit still applies).

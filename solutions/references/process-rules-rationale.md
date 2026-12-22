@@ -5,8 +5,12 @@ holds the why and the detail; open it when a rule is disputed or a reviewer need
 
 ## Ticket process
 
-- **Fast paths.** A command's fast path may skip plan documents, phase lists and approvals; it never skips the numbered
-  steps, because the commit, push and Stop hooks read their evidence (`task check`, `architect-gate.md`, `review.md`).
+- **Fast paths.** A command's fast path may skip extra documents, phase lists and their approvals; it never skips the
+  numbered steps: the push and Stop hooks read their evidence (`task check`, `review.md`), and the plan approval is the
+  person's.
+- **Step 2, design review.** A wrong design costs most on high-risk items, so only those get one fresh-context review.
+  It advises the person who approves the plan instead of blocking, and is not repeated unless they ask. It is counted
+  (`task design-review`) and removed if after about 10 reviews findings are basically never adopted.
 - **Step 5, review.** `git push` and `aaxis-oro task check` fail until an approved (or skipped) verdict covers HEAD;
   the Stop hook only warns. High-risk content expires a verdict at any size because a few lines there (ACL, a migration,
   a dependency) can break security or data. Only functional, security and data problems block, and a second

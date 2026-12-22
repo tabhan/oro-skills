@@ -33,10 +33,6 @@ checks:
   - id: review-test-weakening
     severity: warn
     oro: ">=7.0.0"
-  # Setup project, ticket branch: staged extension-point change (unless SMALL: <=3 files, no risk path) needs .oro-ai/task/<KEY>/architect-gate.md approved/skipped
-  - id: review-ticket-gate
-    severity: deny
-    oro: ">=7.0.0"
   # Setup project, ticket branch: STATUS.md and e2e feature/steps on the branch (warning only)
   - id: review-ticket-evidence
     severity: warn

@@ -39,7 +39,7 @@ Content-Type: application/json
 | Field | Type | Req | Notes |
 |---|---|---|---|
 | `event_id` | string (UUID v4) | yes | Idempotency key; server must dedupe on it |
-| `type` | enum | yes | `session_start`, `session_end`, `skill_used`, `command_used` |
+| `type` | enum | yes | `session_start`, `session_end`, `skill_used`, `command_used`, `design_review` |
 | `occurred_at` | string (ISO 8601, with offset) | yes | Client clock |
 | `session_id` | string (max 100) | yes | Claude Code session id |
 | `user.git_name` | string (max 200) | no | `git config user.name` |
@@ -51,7 +51,7 @@ Content-Type: application/json
 | `client.claude_code_version` | string (max 30) | no | |
 | `client.model` | string (max 100) | no | |
 | `project.repo_url` | string (max 500) | no | Normalized `https://github.com/<owner>/<repo>`; null outside a git repo |
-| `project.branch` | string (max 255) | no | |
+| `project.branch` | string (max 255) | no | Never sent on `design_review` |
 | `project.commit` | string (max 64) | no | |
 | `project.oro_version` | string (max 30) | no | From `composer.lock` |
 | `data` | object | no | Per-type payload, below |
@@ -64,6 +64,10 @@ Per-type `data`:
 | `session_end` | `{ "reason": string, "duration_s": int, "prompt_count": int, "tool_count": int }` |
 | `skill_used` | `{ "name": string }`  (e.g. `aaxis-oro:review`, `ticket-work`) |
 | `command_used` | `{ "name": string }`  (an `aaxis-oro <subcommand>` invocation, subcommand only, no args) |
+| `design_review` | `{ "categories": string[], "findings": int, "adopted": int }`  (one advisory design review, after the person decided; `categories`: `module_or_table`, `migration`, `security`, `workflow`, `core_override`, `dependency`) |
+
+`design_review` needs server support: a server that does not list the type counts the event in `rejected` and drops it,
+and one that lists the type without these `data` keys ignores them.
 
 Example:
 

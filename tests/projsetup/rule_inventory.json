@@ -3,7 +3,6 @@
   "## Root cause",
   "%kernel.project_dir%",
   ".oro-ai/task/<TICKET>/",
-  ".oro-ai/task/<TICKET>/architect-gate.md",
   ".oro-ai/task/<TICKET>/review.md",
   "/aaxis-oro:review",
   "AbstractSetEntityConfigs",
@@ -19,11 +18,9 @@
   "aaxis-oro review check --plan",
   "aaxis-oro task check",
   "aaxis-oro task init <TICKET>",
-  "aaxis-oro:architect-gate",
   "aaxis-oro:e2e",
   "aaxis-oro:solutions",
   "aaxis_aspect.interceptor",
-  "architect-gate",
   "changes-requested",
   "config",
   "decorates:",
@@ -45,11 +42,8 @@
   "seen red",
   "user-visible behaviour",
   "pure backend refactors",
-  "re-gates only the plan sections",
-  "needs no gate",
   "Behat is deprecated",
   "supplements, never replaces",
-  "denies an extension-point",
   "warns on missing",
   "covers HEAD",
   "at most 20 production lines",
@@ -73,14 +67,15 @@
   "rules 2, 5, 6 and 7 mechanically",
   "consulting",
   "citing both in the plan",
-  "REJECT blocks Execute",
   "three failed fix attempts for the same problem",
-  "say so and let the user decide"
+  "say so and let the user decide",
+  "High-risk items: none",
+  "wait for their approval"
  ],
  "sha256": {
-  "process-rules": "2a1ca3413b4da7f20111f33211e87c771bff6c5aa8cabc75ddc0a1999942620a",
-  "review-rules": "8634676d6445ca9028153b9f6d7191871d6f193581877956c1fa44eda9e6e966",
-  "plan-rules": "f2650e53b06f600b2e55bfb82eb0b5ae0f1f1022b129264c2637bf82797ffd9c"
+  "process-rules": "2b81a59927333d769c99824a467ac42d326216e449f054f7cb16e7d8fe87135b",
+  "review-rules": "537259005cc29d9a8bddf8b2bbe192edb67012e9af73f95f8b7146bd5dabadd7",
+  "plan-rules": "0b16f910edc5fe0280d92b237b4a1bcbe9272f4e5c5a93941e1460da60978c9d"
  },
  "sha256_note": "Byte-stable on purpose: the blocks sit in every session's cached prompt prefix, so an edit invalidates the cache. Change them deliberately, then refresh these hashes."
 }

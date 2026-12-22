@@ -5,6 +5,7 @@
   config, layout, JS) means consulting `aaxis-oro:solutions` and the Oro docs first, and citing both in the plan.
 - Core logic + configuration: a client requirement becomes a value (env parameter, system config, feature toggle, data
   row), not a code branch on a mode, environment or client name; mind the limits (`solutions/references/config-driven-design.md`).
-- After the plan is written and before Execute, run `aaxis-oro:architect-gate` on it and save its verdict to
-  `.oro-ai/task/<TICKET>/architect-gate.md`. REJECT blocks Execute until the plan is fixed and the gate passes. A SMALL change (`aaxis-oro task small`) needs no gate.
+- Every plan carries a line `High-risk items: none` or the list. The person approves the plan before Execute; when the
+  list is not `none`, `aaxis-oro:design-reviewer` reviews it once first and its findings go to the person with the plan
+  (Ticket process step 2).
 <!-- aaxis-oro:plan-rules:end -->

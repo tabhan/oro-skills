@@ -47,7 +47,7 @@ dev     lint | refresh [--all]       lint this plugin | refresh derived state af
 | [e2e](e2e/) | Playwright-BDD authoring and run rules. |
 | [spec](spec/) | Spec per feature under `/spec`, AC ids, test tags, coverage reports. |
 | [env](env/) | Local and local-test stack: check, repair, reset, baseline, worker sizing. |
-| agent `architect-gate` | Read-only PLAN-phase gate: every extension-point choice cited and appropriate. |
+| agent `design-reviewer` | One-off advisory review of a high-risk plan; findings go to the person approving it. |
 | `/aaxis-oro:setup` | Foundation setup, `CLAUDE_project.md` rules, `.oro-ai/config.json`, atlas and env hand-off. Idempotent. |
 | `/aaxis-oro:review` | Mandatory supplementary review before push (official pack + Aaxis lenses), verdict in `.oro-ai/task/<KEY>/review.md`. |
 | `/aaxis-oro:notes-migrate` | Project auto-memory to `.oro-ai/notes` (classify, confirm, apply). |
@@ -81,6 +81,12 @@ when, and what (session start/end with duration and prompt/tool counts, skills u
 plugin and Claude Code versions and the model. It never sends prompt text, file or code contents, environment variables,
 transcripts or credentials. Telemetry is active only when the working directory is inside an Oro project (an application root with `bin/console` and `composer.lock`); anywhere else nothing is collected, spawned or sent. Sending runs in a detached background process, never delays a session and fails silently.
 Field list and format: `docs/TELEMETRY_API.md`.
+
+Each design review also sends one `design_review` event: the high-risk categories (fixed names), the number of findings
+and the number the person adopted; no text, paths, ticket content or branch name. The agent records it with
+`aaxis-oro task design-review` after the person decides, only inside an Oro project like all telemetry. The ingest
+service must accept the type and its `data` keys, else the event is dropped silently (see `docs/TELEMETRY_API.md`).
+Exit criterion: after about 10 reviews, if findings are basically never adopted, remove the design review.
 
 ## Git review hooks
 
@@ -165,15 +171,14 @@ exists) on a branch whose name holds a ticket key (`[A-Z][A-Z0-9]+-<n>`); elsewh
   `aaxis-oro task check [KEY]` lists missing evidence (exit 1). KEY defaults to the branch's key. Once the branch has
   committed code, a `plan.md` whose `## Root cause` section is missing or empty (the stub's guidance prose alone counts
   as empty) prints a warning without changing the exit code; features write `n/a - feature`.
-- `aaxis-oro task gate-diff [KEY]` lists `plan.md` sections changed/new/removed since the approval recorded by
-  `task gate-record` (`Approved-Section:` lines in `architect-gate.md`); none recorded = whole plan.
-- `aaxis-oro task small [KEY]` prints `SMALL` (exit 0) or `not SMALL: <reason>` (exit 1): the deterministic check the gate and hooks use.
+- Plan approval: `plan.md` carries `High-risk items: none` or the list; a listed item gets one advisory
+  `design-reviewer` pass, and the person approves the plan before implementation. No hook enforces it and there is no
+  verdict file; old `architect-gate.md` files are ignored, and `task gate-diff`/`gate-record` only say they are retired.
+- `aaxis-oro task small [KEY]` prints `SMALL` (exit 0) or `not SMALL: <reason>` (exit 1): at most 3 files outside
+  `.oro-ai/`, no risk path or added `decorates:`/interceptor/ACL construct.
+- `aaxis-oro task design-review --categories <list> --findings <n> --adopted <n>` counts one design review (telemetry).
 - `aaxis-oro task phase <KEY> <name> start|end [--note T]` appends timing events to `.oro-ai/task/<KEY>/timing.jsonl`; `task timing <KEY>` prints per-phase durations and the total (both never fail the caller).
-- `review check --staged` (and so the git `pre-commit` hook): `review-ticket-gate` denies a staged
-  extension-point file (same list as the atlas edit hook) unless the change is SMALL (`task.is_small_change`: at most 3
-  files outside `.oro-ai/`, no risk path or added `decorates:`/interceptor/ACL construct; `task check` agrees) or
-  `architect-gate.md` has a `Verdict: approved` or `Verdict: skipped - <reason>` line (a bare `PASS`/`REJECT` first line
-  counts); `review-ticket-evidence` warns when `STATUS.md` is missing, or production `src/` code changed on the branch
+- `review check --staged` (and so the git `pre-commit` hook): `review-ticket-evidence` warns when `STATUS.md` is missing, or production `src/` code changed on the branch
   (vs the first of `origin/develop`, `develop`, `origin/main`, `main`, ...) touches user-visible behaviour
   (`task.is_user_visible`: Twig/JS/TS/SCSS/CSS, `Controller/`, `Resources/views|public|translations`, datagrid/layout/
   routing/api/workflow/action/operation/navigation/system_configuration/email yml; never `Tests/`) with no
@@ -197,7 +202,7 @@ exists) on a branch whose name holds a ticket key (`[A-Z][A-Z0-9]+-<n>`); elsewh
 - UserPromptSubmit injects one reminder per ticket key per session (key from the prompt, else the branch); keys inside
   harness wrappers (`<task-notification>`, `<system-reminder>`, `[SYSTEM NOTIFICATION`) are ignored.
 - Escape hatches: `Verdict: skipped - <reason>` with `Range: <base>..<head>` for a trivial change (expires like an approval); the human-only `ORO_ATLAS_ENFORCE=0` downgrades
-  the deny to a warning.
+  the push deny to a warning.
 
 Existing projects pick up the block with `aaxis-oro setup sync` (`setup status` reports `blocks out of sync: process-rules`).
 
