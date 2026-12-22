@@ -66,16 +66,16 @@
   "raw paths",
   "rules 2, 5, 6 and 7 mechanically",
   "consulting",
-  "citing both in the plan",
+  "any one valid source is enough",
   "three failed fix attempts for the same problem",
   "say so and let the user decide",
   "High-risk items: none",
   "wait for their approval"
  ],
  "sha256": {
-  "process-rules": "a29f538b6798f1f7d543f206e9b26faa40292592780e4bef682b5ef71e94821b",
+  "process-rules": "9622cae41347e68f1a4cad155f1c9efa7badeac64629deb91d61977decd19445",
   "review-rules": "537259005cc29d9a8bddf8b2bbe192edb67012e9af73f95f8b7146bd5dabadd7",
-  "plan-rules": "bc0e7246b7c0db1e309e7a734904b7143c757bddd10792590a7cbc676e10ef66"
+  "plan-rules": "79dd0426780ca3d100081d2586e8f0445a37aba1bbabbd27d4008ccc4e45f212"
  },
  "sha256_note": "Byte-stable on purpose: the blocks sit in every session's cached prompt prefix, so an edit invalidates the cache. Change them deliberately, then refresh these hashes."
 }

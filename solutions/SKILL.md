@@ -12,8 +12,9 @@ description: >-
 
 # solutions
 
-Pick the task, open the reference, then check Oro's docs for mechanics the reference does not cover. Cite the
-reference and the Oro doc page in the plan. Run `aaxis-oro atlas ...` first for "which hook exists".
+Pick the task, open the reference, then check Oro's docs for mechanics the reference does not cover. Cite in
+the plan the source of each extension-point choice; any one of an atlas hit, a reference here or an Oro doc page is
+enough. Run `aaxis-oro atlas ...` first for "which hook exists".
 
 | Task | Reference (in `references/`) |
 |---|---|

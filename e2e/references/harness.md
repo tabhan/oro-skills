@@ -23,6 +23,6 @@ rules below apply, and the harness mechanics must be re-derived from that projec
 
 ⚠️ **Know your DB topology first.** A local test stack has its own database; CI and some projects point the
 `test` env at the **same database as dev/prod** (check `.env*.test*` for the DSN). When the e2e DB is **shared and non-isolated**
-(no per-scenario transaction rollback, one long-lived browser), test-data hygiene is mandatory and
+(no per-scenario transaction rollback), test-data hygiene (rules.md 3) is mandatory and
 destructive purges are dangerous. The rules below assume that worst case; on a genuinely
 isolated/throwaway test DB the safety caveats relax but the structure still applies.

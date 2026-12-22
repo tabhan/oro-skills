@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.36.2
+
+- Plan sources: any one of an atlas hit, a `solutions` reference or an Oro docs page is enough per extension-point
+  choice (`plan-rules` now matches review rule 1; run `aaxis-oro setup sync` to update the project blocks).
+- e2e: `@serial` is normally not written; allowed only when the feature under test is the shared global state, after
+  the parallel-safe options failed, with a comment naming the mechanism.
+- e2e: browser isolation restated: new context per test but one seeded server session per worker (never log it out;
+  replaces "log out after each feature"); CDP shares one context and tab, so scenarios restore their own state.
+- e2e: data hygiene stated once (rules.md 3): test data must not leak; a test cleans what it created, also on failure.
+- `aaxis-reviewer`: "queries in repositories" is attributed to `service-overrides.md`, not the Review rules.
+
 ## 0.36.1
 
 - Fix (task subagents): a check the plan leaves red until a later task no longer blocks acceptance; a blocked task is

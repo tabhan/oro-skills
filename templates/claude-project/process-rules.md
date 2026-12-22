@@ -9,7 +9,7 @@ documents, phase lists and their approvals, never the steps below (the plan appr
    When it says no base branch is recorded, ask the person which branch this one was cut from (the suggestion is not an
    answer), then `aaxis-oro task base <branch>`; asked once per branch.
 2. `plan.md` records each extension-point choice (event, DI tag, service override, datagrid, workflow/operation, MQ,
-   config, layout, JS) with its sources (Extension design rules) and always carries `High-risk items: none` or the list:
+   config, layout, JS) with its source (Extension design rules) and always carries `High-risk items: none` or the list:
    new module or table, migration, permissions/security, workflow, core service or route override, new dependency
    (configuration alone is not high-risk). If not `none`, dispatch `aaxis-oro:design-reviewer` once; it advises and gives
    no verdict. When the change is not SMALL (`aaxis-oro

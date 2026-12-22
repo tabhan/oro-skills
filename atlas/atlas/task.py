@@ -62,8 +62,8 @@ STATUS_STUB = "# %s status\n\nOne line per milestone (date, step, result).\n\n- 
 BIG_TASKS = 8
 PLAN_STUB = "# %%s plan\n\n## Root cause\n\nEvidence (file:line, log, reproduction), the layer it lives in (code / test / data / environment / " \
             "config / upstream) and why the change fixes that layer, not a symptom (process rule \"Root cause before " \
-            "fix\"). A feature with no defect writes `n/a - feature`.\n\n## Extension points\n\nFor each choice: mechanism, source (`aaxis-oro atlas <sub> <term>` -> file:line, " \
-            "an `aaxis-oro:solutions` reference, an Oro docs URL).\n\n## High-risk items\n\nReplace with `High-risk items: none`, or the list: new module or table, migration, "\
+            "fix\"). A feature with no defect writes `n/a - feature`.\n\n## Extension points\n\nFor each choice: mechanism, one source (`aaxis-oro atlas <sub> <term>` -> file:line, " \
+            "an `aaxis-oro:solutions` reference or an Oro docs URL).\n\n## High-risk items\n\nReplace with `High-risk items: none`, or the list: new module or table, migration, "\
             "permissions/security, workflow, core service or route override, new dependency (configuration alone is not "\
             "high-risk).\n\nHigh-risk items: \n\n## Tasks\n\n`- [ ] T1 ...`, one line per task: a commit-sized step with its own check. %d or more is a big task: "\
             "before the first code change ask the person how to build it (`aaxis-oro task build --help`).\n\n## Tests\n\nThe e2e scenario(s) written first for user-visible behaviour; for a pure backend change, the unit/functional test or `n/a - no user-visible change`.\n" % BIG_TASKS

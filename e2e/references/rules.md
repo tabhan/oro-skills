@@ -25,35 +25,34 @@
    fixture owns** — so present/absent assertions are deterministic and the fixture rows are pinned
    to page 1. Never assert on an unfiltered grid.
 
-3. **Purge before AND after each feature — but SAFELY on a shared DB.** Re-runnability comes from the
-   loader's **natural-key upsert**: on load it deletes the rows matching each fixture object's unique
-   key (sku, username, product+localization, …) and re-persists them, so re-running never stacks
-   duplicates. Give every fixture entity a **natural/unique key** so this "purge-before" is scoped to
-   the fixture's own rows.
+3. **Data hygiene: test data must not leak.** A test cleans what it created, also on failure (an `After`/`AfterAll`
+   hook or test-action teardown, never a last scenario step that a failure skips). This is the one statement of
+   that rule. Re-runnability comes from the loader's **natural-key upsert**: on load it deletes the rows matching each
+   fixture object's unique key (sku, username, product+localization, …) and re-persists them, so re-running never
+   stacks duplicates. Give every fixture entity a **natural/unique key** so both this "purge-before" and the cleanup
+   after are scoped to the test's own rows.
    ⚠️ **Do NOT use a "fresh"/truncate purge tag (e.g. `@fixture-fresh`) for fixtures that contain
    real/shared entities (Product, User, Role, Localization, …).** On a shared DB such a tag typically
    runs `DELETE <Entity>` with **no WHERE — a full table truncation** — and because the Playwright
    harness has **no DB isolation/rollback**, it would permanently wipe the entire catalog / all users.
    A truncating tag is only safe for **test-only entities that have no natural key** (autoincrement-id
-   only) and whose table you genuinely want emptied. For a clean post-feature state of real entities,
-   delete only the fixture's own rows by key — never truncate.
-   Even in that sanctioned case, **`@fixture-fresh` MUST be paired with `@serial`** — the harness
-   throws on an unpaired one (`support/hooks.ts`), because emptying whole tables is only safe while
-   no other worker is running. An unpaired tag aborts the feature at runtime, it does not degrade.
+   only) and whose table you genuinely want emptied. For real entities delete only your own rows by key or id —
+   never truncate. The harness also **requires `@serial` with `@fixture-fresh`** and throws on an unpaired one
+   (`support/hooks.ts`), so the tag is only available where `@serial` itself is justified (parallelism.md,
+   "`@serial`"); it is never a reason to add `@serial`.
 
-4. **Log out after each feature.** End every feature signed out so the next feature (and any live
-   browser the developer is watching) starts from a clean, unauthenticated session — never inherit a
-   cached or wrong-role session. Use the suite's sign-out step / `page.context().clearCookies()`; if a
-   scenario logs in as a restricted user, it MUST sign out, and the feature MUST end logged out.
+4. **Never log out the seeded session; each scenario restores its own state.** Every launched-browser context is
+   seeded with one login state per worker, so those scenarios share one **server session**: no scenario signs it out
+   (`I logout`, `/user/logout`). A logout test, or acting as another user, uses a **separate context** with its own
+   login, closed afterwards. In CDP mode all scenarios share one context and tab, so each restores what it changed
+   (login, dialogs, viewport), also on failure. Mechanics: `parallelism.md`, "Browser isolation".
 
 5. **Always close the Change History dialog in any scenario that opens it.** Change History is a
    special Oro **dialog** (the audit popup, opened via an `a[data-url*="/audit/history/"]` link →
-   `.ui-dialog`). Because the suite typically shares **one long-lived browser with NO per-scenario
-   isolation**, a Change History dialog left open lingers into the next scenario/feature and blocks
-   its interactions (and stays stuck on the live browser the developer watches). Assertion steps that
-   read the audit history usually return with the dialog **still open**, so every scenario that opens
-   Change History must end with an **explicit, idempotent close step** that closes
-   `.ui-dialog .ui-dialog-titlebar-close`. Applies to any new e2e that opens Change History.
+   `.ui-dialog`). Assertion steps that read the audit history usually return with the dialog **still
+   open**, and in CDP mode (one shared tab, also the one the developer watches) it can linger into
+   what follows. So every scenario that opens Change History ends with an **explicit, idempotent close
+   step** that closes `.ui-dialog .ui-dialog-titlebar-close`. Applies to any new e2e that opens Change History.
 
 ## More rules
 
@@ -70,9 +69,8 @@
    data its own fixture or action does not create, that is a defect in the feature, never to be fixed by
    restoring a data dump or reinstalling dev.
 9. **Scoped operations only.** No unscoped `DELETE`, no full-catalog reindex, no whole cache-pool clear to reach a
-   known state: they hit every concurrent worker and are what keeps features on `@serial`. Reindex and
-   purge by explicit id or natural key; accept `@serial` only when the feature under test IS the shared
-   global state.
+   known state: they hit every concurrent worker. Reindex and purge by explicit id or natural key. An unscoped
+   operation is no reason to tag `@serial` (parallelism.md, "`@serial`").
 10. **One console helper.** Steps never hard-code `--env=...`; every console or Oro command goes through the
     single shared harness helper that picks the env and clears config caches when it writes global config.
 11. **Wide admin grids.** Pin the headless viewport at 1920 wide: at 1280 a wide grid collapses responsively

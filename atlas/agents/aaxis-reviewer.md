@@ -32,8 +32,9 @@ When `<cli> atlas status --project <root>` does not exit 0, say "atlas unavailab
    mechanical ones, do not repeat its findings): core-service method override (interceptor vs `decorates:`, rule in
    `solutions/references/override-core-service.md`, check with `<cli> atlas unsafe <Class>`); standard-entity
    schema/index/repository via `Resources/config/aaxis/entity_extend.yml`; entity-config changes via
-   `entity_configs.yml` + `AbstractSetEntityConfigs` with a version bump; DB queries in repositories, never inline
-   (`solutions/references/dev-loop/service-overrides.md`).
+   `entity_configs.yml` + `AbstractSetEntityConfigs` with a version bump.
+   Not a Review rule, from `solutions/references/dev-loop/service-overrides.md` (Rule 4): DB queries in repositories,
+   never inline.
    Cite the `aaxis-oro:solutions` reference you checked.
    Data side effects: a fixture, migration or one-off command that changes data other layers derive or cache (slugs,
    URLs, search index, cache pools, sitemap inputs) must invalidate or regenerate it itself (call the owning

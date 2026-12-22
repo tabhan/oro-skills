@@ -14,8 +14,7 @@
   mix differs from a real run and can hide a cross-feature parallel race. **Always finish with a run
   of the related features (new/changed scenarios + features sharing the changed steps/fixtures) with the debug flag OFF**
   — a feature is only fixed once it is green in the parallel lanes. The full suite is on demand or scheduled by the project.
-- **Harness gotchas.** `--grep <tag>` does NOT limit the serial lane: running any `@serial` feature drags the
-  whole serial lane (use the parallel-only project selection for a single parallel feature). `cache:clear
+- **Harness gotchas.** `cache:clear
   --env=test` with warmup can crash on generated test entities that do not exist yet: use `--no-warmup`.
   Alice fixtures reject a second top-level `ClassName:` key in one file ("Duplicate key"): add new objects
   INTO the existing block. Never pipe the e2e command into `tail`/`head`: the pipe hides the real exit code.
