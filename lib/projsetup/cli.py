@@ -55,14 +55,59 @@ def block_re(name):
     return re.compile(re.escape(marker(name)) + r".*?" + re.escape(marker(name, True)), re.S)
 
 
+def block_span(text, name):
+    """(start, end) of the named block, None without markers. Raises when replacing it could destroy text: a marker
+    not on its own line, missing, repeated or out of order, another block's marker inside, or merge conflict markers."""
+    pair = (re.escape(marker(name)), re.escape(marker(name, True)))
+    found = [list(re.finditer(r"(?m)^%s(?=[ \t]*\r?$)" % m, text)) for m in pair]
+    if not found[0] and not found[1]:
+        if re.search(r"(?m)^[ \t]*(?:%s|%s)|(?:%s|%s)[ \t]*\r?$" % (pair + pair), text):  # appending would duplicate
+            raise SetupError("CLAUDE_project.md: unbalanced %s markers" % name)
+        return None
+    if len(found[0]) != 1 or len(found[1]) != 1 or found[0][0].start() > found[1][0].start():
+        raise SetupError("CLAUDE_project.md: unbalanced %s markers" % name)
+    start, end = found[0][0].start(), found[1][0].end()
+    if "<!-- aaxis-oro:" in text[found[0][0].end():found[1][0].start()] or re.search(r"(?m)^(<{7}|>{7})", text):
+        raise SetupError("CLAUDE_project.md: %s block overlaps another block or a merge conflict" % name)
+    return start, end
+
+
+def revision(block):
+    """The `<!-- rev N -->` of a managed block; 0 for blocks written before revisions."""
+    m = re.search(r"(?m)^<!-- rev (\d+) -->", block)
+    return int(m.group(1)) if m else 0
+
+
 def sync_block(text, name, block):
-    """Replace the named marked block in `text`, or append it. Raises on a half-present marker pair."""
-    s, e = marker(name) in text, marker(name, True) in text
-    if s != e:
-        raise SetupError("%s: unbalanced %s markers" % ("CLAUDE_project.md", name))
-    if s:
-        return block_re(name).sub(lambda _: block, text, count=1)
-    return text.rstrip("\n") + "\n\n" + block + "\n"
+    """Replace the named marked block in `text`, or append it. A block of a newer revision (written by a newer plugin) is
+    kept. Raises on damaged markers (block_span)."""
+    span = block_span(text, name)
+    if span is None:
+        return text.rstrip("\n") + "\n\n" + block + "\n"
+    if revision(text[slice(*span)]) > revision(block):
+        return text
+    return text[:span[0]] + block + text[span[1]:]
+
+
+def refresh_blocks(path):
+    """Automatic update at session start: rewrite only the managed blocks of an older revision, byte-exact elsewhere.
+    Never creates the file or adds a block; a damaged block is left alone. Returns the updated block names."""
+    with open(path, encoding="utf-8", newline="") as fh:
+        text = fh.read()
+    eol, updated = "\r\n" if "\r\n" in text else "\n", []
+    for name in BLOCKS:
+        try:
+            span = block_span(text, name)
+        except SetupError:
+            continue
+        block = template_block(name)
+        if span and revision(text[slice(*span)]) < revision(block):
+            text = text[:span[0]] + block.replace("\n", eol) + text[span[1]:]
+            updated.append(name)
+    if updated:
+        with open(path, "w", encoding="utf-8", newline="") as fh:
+            fh.write(text)
+    return updated
 
 
 def template_block(name):
@@ -117,7 +162,15 @@ def project_md_state(root):
     text = read(os.path.join(root, "CLAUDE_project.md"))
     if text is None:
         return "missing", False
-    stale = [n for n in BLOCKS if template_block(n) not in text]
+    stale = []
+    for n in BLOCKS:
+        try:
+            span = block_span(text, n)
+        except SetupError:
+            span = None
+        block = template_block(n)
+        if not span or (text[slice(*span)] != block and revision(text[slice(*span)]) <= revision(block)):
+            stale.append(n)
     return ("ok" if not stale else "blocks out of sync: " + ",".join(stale)), not stale
 
 

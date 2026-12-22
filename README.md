@@ -57,7 +57,7 @@ dev     lint | refresh [--all]       lint this plugin | refresh derived state af
 ## Hooks
 
 Shipped in `hooks/hooks.json`, never per project; each injects a few lines at most:
-SessionStart (atlas freshness, notes, version, open big-task build, legacy/memory migration prompts, new-plugin-version auto-update), UserPromptSubmit and SubagentStart
+SessionStart (atlas freshness, notes, version, open big-task build, legacy/memory migration prompts, outdated managed rule blocks, new-plugin-version auto-update), UserPromptSubmit and SubagentStart
 (atlas-first hints), PreToolUse (atlas/decorator checks on edits, Bash guard for the enforcement switch, memory-write
 block, anchored notes), PostToolUse Bash, Stop (end-of-session reminders, supplementary-review gate).
 `ORO_ATLAS_ENFORCE=0` is a human-only escape hatch; Claude never sets it.
@@ -246,7 +246,12 @@ exists) on a branch whose name holds a ticket key (`[A-Z][A-Z0-9]+-<n>`); elsewh
 - Escape hatches: `Verdict: skipped - <reason>` with `Range: <base>..<head>` for a trivial change (expires like an approval); the human-only `ORO_ATLAS_ENFORCE=0` downgrades
   the push deny to a warning.
 
-Existing projects pick up the block with `aaxis-oro setup sync` (`setup status` reports `blocks out of sync: process-rules`).
+The managed blocks (`process-rules`, `review-rules`, `plan-rules`) update themselves: at session start, in a set-up
+project, a block of an older revision (`<!-- rev N -->`) is rewritten in place and the agent is told to commit the file.
+Text outside the blocks is never touched, the file is never created or committed, and no block is added. A newer
+revision is never reverted (also by `setup sync`). A damaged block (markers missing, repeated, overlapping, or a merge
+conflict) is left alone; `setup status` then reports `blocks out of sync`. Off: `AAXIS_ORO_NO_AUTO_RULES=1`, or
+`git config aaxis-oro.autoRules false`.
 
 ## Principles
 

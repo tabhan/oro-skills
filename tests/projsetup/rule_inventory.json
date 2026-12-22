@@ -72,10 +72,19 @@
   "High-risk items: none",
   "wait for their approval"
  ],
- "sha256": {
-  "process-rules": "9622cae41347e68f1a4cad155f1c9efa7badeac64629deb91d61977decd19445",
-  "review-rules": "537259005cc29d9a8bddf8b2bbe192edb67012e9af73f95f8b7146bd5dabadd7",
-  "plan-rules": "79dd0426780ca3d100081d2586e8f0445a37aba1bbabbd27d4008ccc4e45f212"
- },
- "sha256_note": "Byte-stable on purpose: the blocks sit in every session's cached prompt prefix, so an edit invalidates the cache. Change them deliberately, then refresh these hashes."
+ "revisions": {
+    "process-rules": [
+      "",
+      "a43ca0c00f699dca29052cd462e0fc92e3a6ad10eed81d695f59b45494e9dd32"
+    ],
+    "review-rules": [
+      "",
+      "f76b349cb9872ab2d752c1bf5cda49e3800bcacc4fb1405ab768866c0bed1819"
+    ],
+    "plan-rules": [
+      "",
+      "cdeb8c4e54b12ff835108c5ed4c724ec5e78f18a921a67e3a41d7babedaa94c4"
+    ]
+  },
+  "revisions_note": "One hash per block revision (index = the block's `<!-- rev N -->`, rev 0 unrecorded). The blocks sit in every session's cached prompt prefix and projects only auto-update to a higher revision: to change a block, raise its rev and append the new hash."
 }

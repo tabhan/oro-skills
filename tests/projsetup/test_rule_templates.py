@@ -68,10 +68,13 @@ class RuleInventoryTest(unittest.TestCase):
         have = self.flat("".join(self.blocks.values())).lower()
         self.assertEqual([p for p in self.inv["phrases"] if p.lower() not in have], [])
 
-    def test_blocks_are_byte_stable(self):
+    def test_blocks_change_only_with_a_new_revision(self):
         for name, text in self.blocks.items():
+            history = self.inv["revisions"][name]
+            rev = int(re.search(r"(?m)^<!-- rev (\d+) -->$", text).group(1))
+            self.assertEqual(len(history), rev + 1, "%s: %s" % (name, self.inv["revisions_note"]))
             digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
-            self.assertEqual(digest, self.inv["sha256"][name], "%s changed: %s" % (name, self.inv["sha256_note"]))
+            self.assertEqual(digest, history[rev], "%s changed: %s" % (name, self.inv["revisions_note"]))
 
 
 if __name__ == "__main__":

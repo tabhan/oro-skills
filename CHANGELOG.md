@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.37.0
+
+- Managed rule blocks in `CLAUDE_project.md` update themselves at session start (set-up projects; the agent is told to
+  commit the file). No `setup sync` needed. Off: `AAXIS_ORO_NO_AUTO_RULES=1` or `git config aaxis-oro.autoRules false`.
+- Blocks carry `<!-- rev N -->`; a newer revision is never overwritten by an older plugin from 0.37.0 on.
+- `setup sync` now refuses repeated, reordered, overlapping or merge-conflicted block markers instead of replacing
+  across your text.
+
 ## 0.36.3
 
 - e2e: no full or unfiltered delete, truncate or purge, with no exceptions; `@fixture-fresh` is no longer allowed for
