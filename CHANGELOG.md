@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.37.1
+
+- Fix: the automatic block update writes a temp file and renames it over `CLAUDE_project.md`, so a failed write (full
+  disk, quota) no longer truncates the file; a symlink stays one, the mode is kept, a read-only file is left alone.
+
 ## 0.37.0
 
 - Managed rule blocks in `CLAUDE_project.md` update themselves at session start (set-up projects; the agent is told to

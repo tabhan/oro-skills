@@ -6,8 +6,10 @@ import argparse
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
+import tempfile
 import time
 
 import projroot
@@ -105,9 +107,28 @@ def refresh_blocks(path):
             text = text[:span[0]] + block.replace("\n", eol) + text[span[1]:]
             updated.append(name)
     if updated:
-        with open(path, "w", encoding="utf-8", newline="") as fh:
-            fh.write(text)
+        replace_file(path, text)
     return updated
+
+
+def replace_file(path, text):
+    """Atomic rewrite of an existing file: a failed write leaves it intact. Follows a symlink to its target, keeps the
+    mode, refuses a read-only file (os.replace alone would overwrite it)."""
+    target = os.path.realpath(path)
+    mode = stat.S_IMODE(os.stat(target).st_mode)
+    if not mode & 0o222 or not os.access(target, os.W_OK):
+        raise PermissionError("%s is read-only" % target)
+    fd, tmp = tempfile.mkstemp(prefix=".aaxis-oro-", dir=os.path.dirname(target))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
+            fh.write(text)
+            fh.flush()
+            os.fsync(fh.fileno())  # a full disk or quota can surface only here
+        os.chmod(tmp, mode)
+        os.replace(tmp, target)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
 
 
 def template_block(name):

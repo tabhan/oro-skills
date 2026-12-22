@@ -3,6 +3,7 @@ import os
 import subprocess
 import sys
 import unittest
+from unittest import mock
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.join(ROOT, "lib")]
@@ -41,6 +42,29 @@ class RulesHookTest(unittest.TestCase):
         new = cli.template_block("plan-rules").replace("\n", "\r\n")
         self.assertEqual(self.read(), "# mine\r\n\r\n" + new + "\r\ntail  ")  # nothing added, nothing else changed
         self.assertIsNone(self.hook())
+
+    def test_failed_write_leaves_the_file_and_no_temp_file(self):
+        self.project("\ufeffmine\r\n" + OLD + "\r\n")
+        before, names = self.read(), sorted(os.listdir(self.d))
+        for call in ("fsync", "replace"):
+            with mock.patch.object(cli.os, call, side_effect=OSError(28, "No space left on device")):
+                self.assertRaises(OSError, cli.refresh_blocks, os.path.join(self.d, "CLAUDE_project.md"))
+            self.assertEqual((self.read(), sorted(os.listdir(self.d))), (before, names))
+
+    def test_symlink_mode_and_bom_are_kept_and_a_read_only_file_is_left_alone(self):
+        self.put(".oro-ai/config.json", "{}")
+        self.put("docs/project.md", "\ufeffmine\n" + OLD + "\n")
+        real, link = os.path.join(self.d, "docs", "project.md"), os.path.join(self.d, "CLAUDE_project.md")
+        os.symlink(real, link)
+        os.chmod(real, 0o444)
+        self.assertIsNone(self.hook())
+        self.assertIn("old text", self.read())
+        os.chmod(real, 0o640)
+        self.assertIsNotNone(self.hook())
+        self.assertTrue(os.path.islink(link))
+        self.assertEqual(os.stat(real).st_mode & 0o777, 0o640)
+        self.assertTrue(self.read().startswith("\ufeffmine\n"))
+        self.assertEqual(os.listdir(os.path.dirname(real)), ["project.md"])
 
     def test_newer_revision_is_kept_by_the_hook_sync_and_status(self):
         newer = cli.template_block("plan-rules").replace("<!-- rev ", "<!-- rev 9")
