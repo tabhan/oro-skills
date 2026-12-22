@@ -119,9 +119,8 @@ entries and `deny`/`ask` rules are kept, `--dry-run` writes nothing, invalid JSO
 - `aaxis-oro atlas <entity|event|service|tag|unsafe|grid|workflow|operation|mq|config|layout|js|search|notes|status>:*`
 - `aaxis-oro version:*`, `review check:*`, `task check:*`, `task small:*`, `task timing:*`, `setup status:*`,
   `env check:*`, `spec coverage:*`
-- `aaxis-oro test local-test phpunit:*`, `test local-test e2e:*`. A test run executes the code under test and takes the
-  runner's own flags (PHPUnit report paths included), so these are only as safe as the tests.
-- Exact, no arguments: `aaxis-oro task base`, `spec report`, `test local-test verify`, `test local verify`
+- Exact, no arguments: `aaxis-oro task base`, `spec report`, `test local-test verify`, `test local verify`,
+  `test local-test phpunit`, `test local-test e2e` (their flags can overwrite or delete files)
 
 Everything else still prompts, as do calls by the plugin's absolute path or with flags before the subcommand.
 
@@ -191,6 +190,7 @@ exists) on a branch whose name holds a ticket key (`[A-Z][A-Z0-9]+-<n>`); elsewh
   `aaxis-oro task base` prints it (exit 1 with what to run when there is none). `task init` tells the agent to ask.
   Without a record, or when the recorded branch is gone, the branch's changes are unknown, never "none": `task check`
   fails, `task small` says not SMALL, the commit hook warns, and the push and Stop gates require a covering review.
+  A branch whose HEAD another remote branch already holds has nothing to review and pushes without a record.
   Branches already in flight are asked the first time; no `setup sync` needed.
 - Plan approval: `plan.md` carries `High-risk items: none` or the list; a listed item gets one advisory
   `design-reviewer` pass, and the person approves the plan before implementation when the change is not SMALL (`task small`) or an item is listed. No hook enforces it and there is no

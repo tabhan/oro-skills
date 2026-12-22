@@ -267,7 +267,7 @@ def in_progress(root, key, now=None):
 def review_problem(root, key):
     """One line when this branch's committed code needs a fresh approved/skipped review.md, else None."""
     unknown = branch_diff(root, "--name-only")[1]
-    if only_task_files(branch_files(root)):
+    if only_task_files(branch_files(root)) or on_another_remote_branch(root):
         return None
     state, reason = review_state(root, key)
     if state == "in-progress":
@@ -275,6 +275,9 @@ def review_problem(root, key):
                 "/aaxis-oro:review writes its final verdict)" % key)
     if state in ("approved", "skipped"):
         return None
+    if unknown and state == "missing":
+        return ("review: %s. Then push again; a review (/aaxis-oro:review) is needed only if the branch has code commits"
+                % unknown)
     todo = next_step(root, key) if state == "changes-requested" else "run /aaxis-oro:review"
     if unknown:
         todo = "%s; then %s" % (unknown, todo)
@@ -289,7 +292,7 @@ def current_branch(root):
 
 
 def commit_of(root, ref):
-    return git(root, "rev-parse", "--verify", "-q", ref + "^{commit}")
+    return git(root, "rev-parse", "--verify", "-q", "--end-of-options", ref + "^{commit}")
 
 
 def recorded_base(root):
@@ -305,8 +308,8 @@ def base_guess(root):
 
 def base_ask(root):
     guess = base_guess(root)
-    return ("ask the person which branch this one was cut from%s, then run: aaxis-oro task base <branch>"
-            % (" (suggest %s)" % guess if guess else ""))
+    return ("record the branch it was cut from: aaxis-oro task base <branch> (agents ask the person, never pick it%s)"
+            % ("; suggest %s" % guess if guess else ""))
 
 
 def resolve_base(root):
@@ -320,6 +323,16 @@ def resolve_base(root):
         return None, ("the recorded base %s of %s does not exist here (deleted or not fetched); fetch it, or %s"
                       % (ref, branch, base_ask(root)))
     return ref, ""
+
+
+def on_another_remote_branch(root):
+    """True without a record when a remote branch other than this one's own copy holds HEAD: the branch then has no
+    commit the server lacks. A fact, not a guess at the base."""
+    branch = current_branch(root)
+    if not branch or recorded_base(root):
+        return False
+    refs = git(root, "for-each-ref", "--contains", "HEAD", "--format=%(refname)", "refs/remotes") or ""
+    return any(r.split("/", 3)[3] not in (branch, "HEAD") for r in refs.splitlines())
 
 
 def set_base(root, ref):
@@ -365,7 +378,7 @@ def branch_diff(root, *opts):
     ref, why = resolve_base(root)
     if why:
         return None, why
-    out = git(root, "diff", *opts, "%s...HEAD" % ref)
+    out = git(root, "diff", *opts, "--end-of-options", "%s...HEAD" % ref, "--")
     if out is None:
         return None, ("cannot diff HEAD against the recorded base %s (no common history, or a shallow clone); fetch "
                       "more history, or %s" % (ref, base_ask(root)))
@@ -577,6 +590,9 @@ def base_command(root, ref):
             sys.stderr.write("aaxis-oro task base: %s\n" % why)
             return 64
         print("base of %s: %s (recorded)" % (current_branch(root), recorded))
+        if git(root, "rev-list", "--count", "--end-of-options", "%s..HEAD" % recorded) == "0":
+            print("warning: %s has no commits beyond %s, so there is nothing to review. If you have committed work here, "
+                  "this is the wrong base." % (current_branch(root), recorded))
         return 0
     recorded, why = resolve_base(root)
     if why:

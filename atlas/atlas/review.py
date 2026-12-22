@@ -66,22 +66,29 @@ def read_files(root, files):
     return out
 
 
+def option_like(rev_range):
+    """True when an end of `A..B` starts with `-`: git would read it as an option (--output= writes any file)."""
+    return any(end.startswith("-") for end in re.split(r"\.{2,3}", rev_range))
+
+
 def changes(root, scope, arg):
     """(Change list, commit-message text) for the scope; (None, '') when git cannot answer."""
     if scope == "files":
         return read_files(root, arg), ""
     staged = scope == "staged"
+    if scope == "range" and option_like(arg):
+        return None, ""
     names = git(root, "diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z") if staged \
-        else git(root, "diff", "--name-only", "--diff-filter=ACMR", "-z", arg)
+        else git(root, "diff", "--name-only", "--diff-filter=ACMR", "-z", "--end-of-options", arg, "--")
     out, msgs = None, ""
     if names is not None:
         old_ref, new_ref = ("HEAD", "") if staged else (arg.split("..", 1) + ["HEAD"])[:2]
         out = []
         for rel in [n for n in names.split("\0") if n]:
-            new = git(root, "show", ":" + rel) if staged else git(root, "show", "%s:%s" % (new_ref or "HEAD", rel))
-            old = git(root, "show", "%s:%s" % (old_ref or "HEAD", rel))
+            new = git(root, "show", ":" + rel) if staged else git(root, "show", "--end-of-options", "%s:%s" % (new_ref or "HEAD", rel))
+            old = git(root, "show", "--end-of-options", "%s:%s" % (old_ref or "HEAD", rel))
             out.append(Change(rel, new or "", old or ""))
-        msgs = "" if staged else (git(root, "log", "--format=%B", arg) or "")
+        msgs = "" if staged else (git(root, "log", "--format=%B", "--end-of-options", arg, "--") or "")
     return out, msgs
 
 
@@ -299,6 +306,9 @@ def main(argv=None):
         a = ap.parse_args(argv)
     except SystemExit as exc:
         return 64 if exc.code else 0
+    if a.range is not None and (not a.range or option_like(a.range)):
+        sys.stderr.write("aaxis-oro review check: --range takes <commit>..<commit>, not an option\n")
+        return 64
     root = _require_project(a.project)
     if root is None:
         return 64

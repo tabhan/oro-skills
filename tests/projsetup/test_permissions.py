@@ -20,6 +20,8 @@ UNSAFE = (
     "aaxis-oro memory apply --plan x", "aaxis-oro task base main", "aaxis-oro task init AB-1",
     "aaxis-oro spec report --out /etc/x", "aaxis-oro test local console cache:clear",
     "aaxis-oro test local-test console doctrine:schema:drop --force", "aaxis-oro test local phpunit", "git push",
+    "aaxis-oro test local-test e2e --update-snapshots", "aaxis-oro test local-test e2e --output=src",
+    "aaxis-oro test local-test phpunit --log-junit composer.json", "aaxis-oro test local-test phpunit --bootstrap x.php",
 )
 
 
@@ -41,7 +43,7 @@ class PermissionRulesTest(unittest.TestCase):
 
     def test_workflow_commands_are_allowed(self):
         for command in ("aaxis-oro atlas search price", "aaxis-oro task check AB-1", "aaxis-oro task base",
-                        "aaxis-oro review check --staged", "aaxis-oro test local-test phpunit --filter Foo"):
+                        "aaxis-oro review check --staged", "aaxis-oro test local-test phpunit", "aaxis-oro test local-test e2e"):
             self.assertTrue(allowed(command), command)
 
 
@@ -65,6 +67,15 @@ class PermissionSyncTest(unittest.TestCase):
         text = self.settings()
         self.assertIn("permissions unchanged", run("sync", cwd=self.d)[1])
         self.assertEqual(self.settings(), text)
+
+    def test_retired_wildcards_are_removed(self):
+        text = json.dumps({"permissions": {"allow": ["Bash(ls:*)", *permissions.RETIRED]}})
+        self.put(".claude/settings.json", text)
+        self.assertIn("would remove 2", run("sync", "--dry-run", cwd=self.d)[1])
+        self.assertEqual(self.settings(), text)
+        self.assertIn("removed 2", run("sync", cwd=self.d)[1])
+        self.assertEqual(json.loads(self.settings())["permissions"]["allow"], ["Bash(ls:*)", *permissions.ALLOW])
+        self.assertIn("permissions unchanged", run("sync", cwd=self.d)[1])
 
     def test_dry_run_writes_nothing(self):
         self.assertIn("would add", run("sync", "--dry-run", cwd=self.d)[1])

@@ -71,6 +71,39 @@ class BaseBranchTest(TicketBranchBase):
         self.git("branch", "-D", "release/6.1")
         self.assert_blocked("recorded base release/6.1")
 
+    def test_branch_without_own_commits_pushes_without_a_record(self):
+        self.git("checkout", "-qb", "feature/BUC-11", "release/6.1")
+        self.assertNotEqual(self.push().returncode, 0)  # nothing on a remote says so yet
+        self.git("update-ref", "refs/remotes/origin/feature/BUC-11", "HEAD")
+        self.assertNotEqual(self.push().returncode, 0)  # its own remote copy proves nothing
+        self.git("update-ref", "refs/remotes/origin/release/6.1", "release/6.1")
+        self.assertEqual(self.push().returncode, 0, self.push().stderr)
+        self.assertEqual(self.task_check().returncode, 1)
+
+    def test_unrecorded_push_message_is_for_a_person(self):
+        err = self.push().stderr
+        self.assertIn("record the branch it was cut from: aaxis-oro task base <branch>", err)
+        self.assertIn("only if the branch has code commits", err)
+
+    def test_base_warns_when_the_branch_has_no_commits_beyond_it(self):
+        self.assertNotIn("warning", self.cli("base", "trunk").stdout)
+        self.git("branch", "same", "HEAD")
+        self.assertIn("no commits beyond same", self.cli("base", "same").stdout)
+
+    def test_range_and_base_values_are_never_git_options(self):
+        victim = os.path.join(self.tmp.name, "victim")
+        with open(victim, "w") as fh:
+            fh.write("keep")
+        for value in ("--output=" + victim, "HEAD..--output=" + victim, "--output=%s...HEAD" % victim, ""):
+            p = subprocess.run([sys.executable, EXE, "review", "check", "--range=" + value], cwd=self.root,
+                               capture_output=True, text=True, env=dict(os.environ, HOME=self.home))
+            self.assertEqual(p.returncode, 64, value)
+        self.git("config", "branch.feature/BUC-9.aaxisBase", "--output=" + victim)
+        self.assertIsNone(task.branch_files(self.root))
+        self.assertEqual(self.cli("base", "--", "--output=" + victim).returncode, 64)
+        with open(victim) as fh:
+            self.assertEqual(fh.read(), "keep")
+
     def test_covering_review_still_allows_the_push(self):
         self.review("Verdict: approved\nRange: %s..%s\n" % (self.sha("trunk"), self.sha()))
         self.assertEqual(self.push().returncode, 0)

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.35.1
+
+- Fix: `review check --range=--output=<file>` overwrote any file. Option-like values are refused.
+- The test runners are allowed only without arguments; `setup sync` removes the two wildcard rules 0.35.0 added.
+- A new branch whose HEAD another remote branch holds pushes without a recorded base; `task base` warns when the branch
+  has no commits beyond the base given.
+
 ## 0.35.0
 
 - `setup sync` adds allow rules for read-only and test/check commands to the project's `.claude/settings.json`
