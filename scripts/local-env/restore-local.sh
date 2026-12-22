@@ -5,8 +5,9 @@
 # Usage: restore-local.sh --yes [--dump <file-or-url>] [--attachments <file-or-url>] [--skip-attachments] [--project P] [--dry-run]
 # Exit: 0 ok, 1 failure, 3 guard abort, 64 usage or --yes missing. Download options via LE_CURL_OPTS.
 source "$(dirname "$0")/lib/common.sh"
-le_init restore-local "$@"
+LE_FLAGS="--yes --skip-attachments" LE_OPTS="--dump --attachments"
 LE_USAGE="restore-local.sh --yes [--dump F] [--attachments F] [--skip-attachments]"
+le_init restore-local "$@"
 YES=0; DUMP=$QA_DUMP; ATT=$QA_ATT; SKIPATT=0
 i=0
 while [ $i -lt ${#ARGS[@]} ]; do

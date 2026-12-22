@@ -4,8 +4,7 @@
 # Usage: pg-drop.sh <name> [--project P] [--dry-run]
 # Exit: 0 ok or already absent, 3 guard abort, 64 usage.
 source "$(dirname "$0")/lib/common.sh"; source "$LE_LIB/stack.sh"
+LE_MIN=1 LE_MAX=1 LE_USAGE="pg-drop.sh <name>"
 le_init pg-drop "$@"
-LE_USAGE="pg-drop.sh <name>"
-[ ${#ARGS[@]} -eq 1 ] || usage_exit
 le_guard oro_test "${ARGS[0]}"
 if pg_exists "${ARGS[0]}"; then pg_drop "${ARGS[0]}" && say "pg: dropped ${ARGS[0]}" || fail "pg drop ${ARGS[0]}"; else say "pg: nothing to drop (${ARGS[0]} absent)"; fi

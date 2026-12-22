@@ -4,6 +4,7 @@
 # Usage: workers.sh [--write] [--project P]   (--write stores it in env.yml unless workers_source is user)
 # Env overrides for tests: LE_CPUS, LE_RAM_GB. Exit: 0 ok, 64 usage.
 source "$(dirname "$0")/lib/common.sh"
+LE_FLAGS="--write" LE_USAGE="workers.sh [--write]"
 le_init workers "$@"
 cpus=${LE_CPUS:-$(nproc)}
 ram=${LE_RAM_GB:-$(awk '/MemTotal/{print int($2/1048576)}' /proc/meminfo)}

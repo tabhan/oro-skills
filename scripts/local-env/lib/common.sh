@@ -5,26 +5,46 @@ LE_LIB=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 LE_DIR=$(dirname "$LE_LIB")
 LE_ROOT=$(cd "$LE_DIR/../.." && pwd)
 SUDO_PENDING=0
+# What a script accepts besides --project, --dry-run, --verbose and -h; set after sourcing, before le_parse/le_init.
+# LE_FLAGS: flags. LE_OPTS: options taking the next argument. LE_EQOPTS: options also accepted as --opt=value.
+# LE_MIN/LE_MAX: positional argument count (LE_MAX empty: no limit). Anything else exits 64 before anything runs.
+LE_FLAGS="" LE_OPTS="" LE_EQOPTS="" LE_MIN=0 LE_MAX=0 LE_USAGE=""
 
 # Oro application root (nearest ancestor with the Oro layout), validated for an explicit directory; prints why not
 # and fails when there is none: nothing may default to the cwd, since callers create .oro-ai state under the result.
 le_default_project() { python3 "$LE_ROOT/lib/projroot.py" "$@"; }
 
+le_in() { [[ $2 != *' '* && " $1 " == *" $2 "* ]]; }
+le_bad() { echo "${0##*/}: $*" >&2; echo "usage: ${LE_USAGE:-${0##*/}} [--project P] [--dry-run] [--verbose]" >&2; exit 64; }
+
+# ARGS: the script's own flags, options with their values, and positionals, in order. POS: positionals only.
 le_parse() {
-    PROJECT="" DRY=0 VERBOSE=0 JSON=0 ARGS=()
+    PROJECT="" DRY=0 VERBOSE=0 JSON=0 ARGS=() POS=()
+    local dir=""
     while [ $# -gt 0 ]; do
         case $1 in
             --project) [ $# -ge 2 ] && [ -d "$2" ] || { echo "usage: --project needs an existing directory" >&2; exit 64; }
-                PROJECT=$(le_default_project --project "$2") || exit 64; shift ;;
+                dir=$2; shift ;;
             --dry-run) DRY=1 ;;
             --verbose) VERBOSE=1 ;;
-            --json) JSON=1 ;;
             -h|--help) sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-            *) ARGS+=("$1") ;;
+            --*=*) le_in "$LE_EQOPTS" "${1%%=*}" && [ -n "${1#*=}" ] || le_bad "unknown argument or missing value '$1'"
+                ARGS+=("$1") ;;
+            -*) if le_in "$LE_OPTS" "$1"; then
+                    [ $# -ge 2 ] && [ -n "$2" ] && [[ $2 != -* ]] || le_bad "$1 needs a value"
+                    ARGS+=("$1" "$2"); shift
+                else
+                    le_in "$LE_FLAGS" "$1" || le_bad "unknown argument '$1'"
+                    ARGS+=("$1"); [ "$1" != --json ] || JSON=1
+                fi ;;
+            *) ARGS+=("$1"); POS+=("$1") ;;
         esac
         shift
     done
-    [ -n "$PROJECT" ] || PROJECT=$(le_default_project) || exit 64
+    [ ${#POS[@]} -ge "$LE_MIN" ] || le_bad "missing argument"
+    [ -z "$LE_MAX" ] || [ ${#POS[@]} -le "$LE_MAX" ] || le_bad "unexpected argument '${POS[$LE_MAX]}'"
+    if [ -n "$dir" ]; then PROJECT=$(le_default_project --project "$dir") || exit 64
+    else PROJECT=$(le_default_project) || exit 64; fi
 }
 
 say() { printf '%s\n' "$*"; printf '%s\n' "$*" >> "$LOG"; }

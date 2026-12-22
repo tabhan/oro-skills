@@ -5,6 +5,7 @@
 # Usage: check.sh [--json] [--verbose] [--project P]
 # Exit: 0 clean, 1 env.yml invalid, 2 drift (items listed), 3 guard-invalid env.yml.
 source "$(dirname "$0")/lib/common.sh"; source "$LE_LIB/stack.sh"
+LE_FLAGS="--json" LE_USAGE="check.sh [--json]"
 le_init check "$@"
 RES=$(mktemp); trap 'rm -f "$RES"' EXIT
 item() { printf '%s\t%s\t%s\n' "$1" "$2" "$3" >> "$RES"; }   # status item detail

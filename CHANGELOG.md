@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.9
+
+- Fix: local-env scripts no longer ignore arguments they do not know (`reset.sh --dryrun` ran a real reset). Each script declares its flags, value options and positional count; anything else, or a missing value, prints usage, exits 64 and does nothing. `--json` is accepted by `check` only.
+
 ## 0.29.8
 
 - Principle: core logic + configuration (data) driven design. New `solutions/references/config-driven-design.md` (checklist, e2e worked example, limits, sources: Twelve-Factor, Raymond, Fowler, Hadlow, Oro system config and feature toggle docs); the architect-gate and the aaxis reviewer lens flag requirements translated into code branches (and needless settings); `plan-rules.md` carries the rule.

@@ -12,7 +12,9 @@
 # --ignore-platform-req per entry of env.yml composer_ignore_platform_reqs. Tracked files modified by a run are reported as WARN. Never sudo, down -v, FLUSHALL, db.sh or reinstall.sh.
 # Exit: 0 ok or nothing to do, 1 a step failed (refresh.json untouched), 3 guard abort, 64 usage.
 source "$(dirname "$0")/lib/common.sh"
-le_init refresh "$@"
+LE_FLAGS="--all" LE_OPTS="--target" LE_EQOPTS="--target"
+LE_USAGE="aaxis-oro dev refresh [--all] [--target local|local-test|both]"
+le_parse "$@"
 ALL=0; TGT=""; prev=""
 for a in "${ARGS[@]:-}"; do
     case $a in
@@ -25,6 +27,7 @@ for a in "${ARGS[@]:-}"; do
     prev=$a
 done
 case $TGT in both) TGT="" ;; ""|local|local-test) ;; *) echo "refresh: --target must be local, local-test or both" >&2; exit 64 ;; esac
+le_init refresh "$@"
 cd "$PROJECT" || exit 1
 dirty() { git status --porcelain --untracked-files=no 2>/dev/null | sort; }
 warn_new_dirty() { [ -n "${DIRTY0+x}" ] && comm -13 <(printf '%s\n' "$DIRTY0") <(dirty) | sed 's/^/refresh: WARN tracked file modified: /' | while IFS= read -r l; do say "$l"; done; return 0; }

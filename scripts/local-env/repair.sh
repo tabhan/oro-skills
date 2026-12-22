@@ -8,11 +8,13 @@
 # Usage: repair.sh [--only params|node|vhost|hosts|templates|media] [--project P] [--dry-run] [--verbose]   (node = params)
 # Exit: 0 repaired, 1 failure, 10 sudo steps printed, 64 usage.
 source "$(dirname "$0")/lib/common.sh"; source "$LE_LIB/stack.sh"
-le_init repair "$@"
+LE_OPTS="--only" LE_USAGE="repair.sh [--only params|node|vhost|hosts|templates|media]"
+le_parse "$@"
 ONLY=""
 for i in "${!ARGS[@]}"; do [ "${ARGS[$i]}" = "--only" ] && ONLY=${ARGS[$((i + 1))]:-}; done
 [ "$ONLY" = node ] && ONLY=params
-case $ONLY in ""|params|vhost|hosts|templates|media) ;; *) LE_USAGE="repair.sh [--only params|vhost|hosts|templates|media]"; usage_exit ;; esac
+case $ONLY in ""|params|vhost|hosts|templates|media) ;; *) usage_exit ;; esac
+le_init repair "$@"
 want_item() { [ -z "$ONLY" ] || [ "$ONLY" = "$1" ]; }
 backup() { local dst=$PROJECT/var/backups/oro-local-env; mut "backup $1" bash -c 'mkdir -p "$1" && cp -p "$2" "$1/$(basename "$2").$(date +%Y%m%d-%H%M%S)"' _ "$dst" "$1"; }
 

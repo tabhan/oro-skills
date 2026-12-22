@@ -5,6 +5,7 @@
 # Usage: baseline.sh [--refresh] [--project P] [--dry-run] [--verbose]   (a rebuild takes ~8 minutes)
 # Exit: 0 ok or up to date, 1 failure, 3 guard abort, 64 usage.
 source "$(dirname "$0")/lib/common.sh"; source "$LE_LIB/stack.sh"
+LE_FLAGS="--refresh" LE_USAGE="baseline.sh [--refresh]"
 le_init baseline "$@"
 REFRESH=0; [[ " ${ARGS[*]:-} " == *" --refresh "* ]] && REFRESH=1
 key=$("$LE_LIB/baseline-key.sh" "$PROJECT") || fail "baseline key"

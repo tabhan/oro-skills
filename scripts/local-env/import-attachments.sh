@@ -5,11 +5,11 @@
 # Usage: import-attachments.sh <archive.tgz|dir> [--env prod] [--project P] [--dry-run]
 # Exit: 0 ok, 1 any file failed, 64 usage.
 source "$(dirname "$0")/lib/common.sh"
+LE_OPTS="--env" LE_MIN=1 LE_MAX=1 LE_USAGE="import-attachments.sh <archive.tgz|dir> [--env prod]"
 le_init import-attachments "$@"
-LE_USAGE="import-attachments.sh <archive.tgz|dir> [--env prod]"
-src=${ARGS[0]:-}; env=prod
+src=${POS[0]}; env=prod
 for i in "${!ARGS[@]}"; do [ "${ARGS[$i]}" = "--env" ] && env=${ARGS[$((i + 1))]:-prod}; done
-[ -n "$src" ] && [ -e "$src" ] || usage_exit
+[ -e "$src" ] || usage_exit
 case $env in test|behat_test) fail "refusing --env $env: attachments go to a real data stack" ;; esac
 tmp=""
 if [ -f "$src" ]; then

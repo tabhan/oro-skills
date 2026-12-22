@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -585,6 +586,58 @@ class Params(Base):
         subprocess.run(["python3", os.path.join(SCRIPTS, "lib", "envsh.py"), "set", "--project", self.project, "node_pin", "22.1.0"], check=True)
         self.run_script("repair.sh", "--only", "params", "--dry-run")
         self.assertEqual(self.run_script("repair.sh", "--only", "bogus").returncode, 64)
+
+
+class Arguments(Base):
+    """Unknown arguments and missing values exit 64 before anything is written or called."""
+
+    def snapshot(self):
+        return sorted((os.path.relpath(os.path.join(d, n), self.project), os.path.getsize(os.path.join(d, n)))
+                      for d, dirs, files in os.walk(self.project) for n in dirs + files)
+
+    def assert_refused(self, script, *args):
+        before = self.snapshot()
+        p = self.run_script(script, *args)
+        self.assertEqual(p.returncode, 64, (script, args, p.stdout + p.stderr))
+        self.assertRegex(p.stderr, "usage:|must be", (script, args))
+        self.assertEqual(self.calls(), "", (script, args))
+        self.assertEqual(self.snapshot(), before, (script, args))
+
+    def test_unknown_flag_refused_by_every_script(self):
+        scripts = []
+        for n in sorted(os.listdir(SCRIPTS)):
+            if n.endswith(".sh") and n != "test.sh" and re.search(r"^le_(init|parse) ", read(os.path.join(SCRIPTS, n)), re.M):
+                scripts.append(n)
+        self.assertGreaterEqual(len(scripts), 15)
+        positional = {"es-drop-prefix.sh": ["oro_test_"], "pg-drop.sh": ["oro_test_baseline"], "mongo-drop.sh": ["oro_test_private"],
+                      "mq-vhost-drop.sh": ["oro_test"], "import-attachments.sh": [self.tmp], "supervisor.sh": ["reload-nginx"]}
+        for n in scripts:
+            self.assert_refused(n, *positional.get(n, []), "--dryrun")
+
+    def test_missing_value_extra_argument_and_wrong_forms(self):
+        for script, *args in (("reset.sh", "dry-run"), ("reset.sh", ""), ("reset.sh", "--skip-reindex=1"), ("reset.sh", "--json"),
+                              ("reset.sh", "--skip-reindex --verbose"), ("repair.sh", "--only"), ("repair.sh", "--only", ""),
+                              ("repair.sh", "--only", "--dry-run"), ("repair.sh", "--only=vhost"), ("refresh.sh", "--target"),
+                              ("refresh.sh", "--target="), ("setup.sh", "--set"), ("setup.sh", "--set", "node_pin"),
+                              ("restore-local.sh", "--yes", "--dump"), ("import-attachments.sh", self.tmp, "--env"),
+                              ("import-attachments.sh",), ("pg-drop.sh", "oro_test_baseline", "oro_test"),
+                              ("supervisor.sh",), ("supervisor.sh", "reload-nginx", "fpm"), ("workers.sh", "write")):
+            p = self.run_script(script, *args)
+            self.assertEqual(p.returncode, 64, (script, args, p.stdout + p.stderr))
+            self.assertEqual(self.calls(), "", (script, args))
+
+    def test_bad_values_leave_no_trace(self):
+        for script, *args in (("repair.sh", "--only", "bogus"), ("refresh.sh", "--target", "bogus"),
+                              ("supervisor.sh", "bogus"), ("supervisor.sh", "restart")):
+            self.assert_refused(script, *args)
+
+    def test_accepted_forms(self):
+        write(os.path.join(self.project, ".env-app.test.local"), "ORO_MQ_DSN=amqp://admin:x@127.0.0.1:5672/oro_test\n")
+        for script, *args in (("reset.sh", "--skip-reindex", "--dry-run", "--verbose"), ("repair.sh", "--only", "vhost", "--dry-run"),
+                              ("refresh.sh", "--all", "--target", "local", "--dry-run"), ("refresh.sh", "--target=local-test", "--dry-run"),
+                              ("import-attachments.sh", "--env", "prod", self.tmp, "--dry-run"), ("supervisor.sh", "status")):
+            p = self.run_script(script, *args)
+            self.assertIn(p.returncode, (0, 10), (script, args, p.stdout + p.stderr))
 
 
 class Syntax(unittest.TestCase):

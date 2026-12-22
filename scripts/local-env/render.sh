@@ -7,6 +7,7 @@
 # --check lists drift only (used by check.sh); --diff/--dry-run change nothing.
 # Exit: 0 clean or applied, 1 error (unset value named), 2 drift (--check), 10 sudo steps printed, 64 usage.
 source "$(dirname "$0")/lib/common.sh"
+LE_FLAGS="--check --diff" LE_USAGE="render.sh [--check|--diff]"
 le_init render "$@"
 mode=write
 for a in "${ARGS[@]:-}"; do
@@ -14,7 +15,6 @@ for a in "${ARGS[@]:-}"; do
         --check) mode=check ;;
         --diff) mode=diff ;;
         "") ;;
-        *) LE_USAGE="render.sh [--check|--diff|--dry-run]"; usage_exit ;;
     esac
 done
 [ "$DRY" = 1 ] && [ "$mode" = write ] && mode=check

@@ -8,7 +8,11 @@
 # and rerun with --set. Never runs sudo. Idempotent: a second run changes nothing.
 # Exit: 0 done, 1 failure, 10 sudo steps printed, 64 values missing.
 source "$(dirname "$0")/lib/common.sh"
+LE_FLAGS="--non-interactive" LE_OPTS="--set" LE_USAGE="setup.sh [--set key=value]... [--non-interactive]"
 le_parse "$@"
+for ((i = 0; i < ${#ARGS[@]}; i++)); do
+    [ "${ARGS[$i]}" != --set ] || [[ ${ARGS[$((i + 1))]} == ?*=* ]] || le_bad "--set needs key=value"
+done
 python3 "$LE_LIB/env.py" migrate --project "$PROJECT" || exit $?
 python3 "$LE_LIB/env.py" init --project "$PROJECT" || exit 1
 le_init setup "$@"
@@ -17,8 +21,6 @@ for ((i = 0; i < ${#ARGS[@]}; i++)); do
     case ${ARGS[$i]} in
         --set) SETS+=("${ARGS[$((i + 1))]:-}"); i=$((i + 1)) ;;
         --non-interactive) INTERACTIVE=0 ;;
-        "") ;;
-        *) LE_USAGE="setup.sh [--set key=value]... [--non-interactive]"; usage_exit ;;
     esac
 done
 run() { local out rc; out=$("$@" 2>&1); rc=$?; printf '%s\n' "$out" >> "$LOG"; [ -z "$out" ] || printf '%s\n' "$out"; [ "$rc" -eq 10 ] && SUDO_PENDING=1; return $((rc == 10 ? 0 : rc)); }

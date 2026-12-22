@@ -5,6 +5,7 @@
 # Usage: reset.sh [--skip-reindex] [--project P] [--dry-run] [--verbose]
 # Exit: 0 ok, 1 phase failed or baseline missing, 3 guard abort, 64 usage.
 source "$(dirname "$0")/lib/common.sh"; source "$LE_LIB/stack.sh"
+LE_FLAGS="--skip-reindex" LE_USAGE="reset.sh [--skip-reindex]"
 le_init reset "$@"
 SKIP=0; [[ " ${ARGS[*]:-} " == *" --skip-reindex "* ]] && SKIP=1
 phase() { local n=$1; shift; "$@" || fail "$n (log: $LOG)"; lap "$n"; }
