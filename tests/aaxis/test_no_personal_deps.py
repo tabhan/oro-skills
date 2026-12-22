@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-PATTERN = re.compile(r"/opt/projects/cc|(?<![\w-])tab-[a-z][a-z-]*|\.claude/commands")
+PATTERN = re.compile(r"/opt/projects/cc|(?<![\w-])tab-[a-z][a-z-]*|(?<![\w-])tab:[a-z][a-z-]*|\.claude/commands")
 
 
 class NoPersonalDependenciesTest(unittest.TestCase):

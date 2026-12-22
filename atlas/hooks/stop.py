@@ -23,15 +23,6 @@ def dirty_code(root):
     return out is None or any(not task.TASK_ONLY.match(x) for x in paths)
 
 
-def changes_requested_on_head(root, key):
-    from atlas import task
-    text = task.read_text(os.path.join(task.task_dir(root, key), "review.md")) or ""
-    m = task.RANGE.search(text)
-    head = task.git(root, "rev-parse", "HEAD")
-    reviewed = m and task.git(root, "rev-parse", "--verify", "-q", m.group(2) + "^{commit}")
-    return task.verdict_of(text)[0] == "changes-requested" and bool(reviewed) and reviewed == head
-
-
 def review_gate(payload):
     """(output, verdict) for the supplementary-review gate; (None, 'skip') whenever it does not apply."""
     if payload.get("hook_event_name") == "SubagentStop" or payload.get("agent_id"):
@@ -51,13 +42,13 @@ def review_gate(payload):
     if marker:
         reason = ("review-ticket-stop: .oro-ai/task/%s/review.md holds a stale in-progress marker (started %s; %s). "
                   "Re-run /aaxis-oro:review to completion, then stop." % (key, marker[1], marker[2]))
-    elif changes_requested_on_head(root, key):
-        reason = ("review-ticket-stop: .oro-ai/task/%s/review.md is changes-requested for HEAD. Address its must-fix "
-                  "findings, commit, re-run /aaxis-oro:review, then stop." % key)
+    elif task.review_state(root, key)[0] == "changes-requested":
+        reason = ("review-ticket-stop: .oro-ai/task/%s/review.md is changes-requested: %s."
+                  % (key, task.next_step(root, key)))
     else:
         reason = ("review-ticket-stop: coding on %s looks finished (committed code, clean tree) but %s. Run "
-                  "/aaxis-oro:review now, or for a trivial change record 'Verdict: skipped - <reason>' in "
-                  ".oro-ai/task/%s/review.md, then stop." % (key, problem, key))
+                  "/aaxis-oro:review now, or for a trivial change record 'Verdict: skipped - <reason>' and "
+                  "'Range: <base>..<head>' in .oro-ai/task/%s/review.md, then stop." % (key, problem, key))
     if payload.get("stop_hook_active"):
         out, verdict = {"systemMessage": "[review] stopping without a supplementary review (already asked once). " + reason}, "warn-loop"
     elif c.enforcement_off() or d["severity"] == "warn":

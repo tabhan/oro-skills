@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.31.0
+
+- Fix: a verdict stayed valid after high-risk changes (security config, a dropping migration, a `composer.json` dependency), and `Verdict: skipped` covered any later change. Now any change after the review to migrations, permissions/ACL/security, workflow definitions, interceptors, `config/`, `composer.json`/`composer.lock` or an added risk construct makes it stale at any size; other changes stay free up to 20 production lines, merges from the base stay free.
+- `Verdict: skipped - <reason>` now needs `Range: <base>..<head>` and expires by the same rule. Existing `skipped` files without it are stale: add `Range: <git merge-base <base> HEAD>..<git rev-parse HEAD>` if the change is still trivial, else run `/aaxis-oro:review`.
+- Review policy: only functional, security and data problems block a verdict; other findings are listed only. A `changes-requested` review gets a delta re-review (round 2, `Round:` line); after that the person decides.
+- Run `aaxis-oro setup sync` to update the process-rules block.
+
 ## 0.30.1
 
 - Session start installs and refreshes the git review hooks of a set-up project silently; nobody has to run setup. It stays off after `setup hooks --uninstall`, or with `AAXIS_ORO_NO_AUTO_HOOKS=1`.

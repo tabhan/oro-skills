@@ -23,8 +23,11 @@ RANGE = re.compile(r"^[\s>*_#-]*range[\s*_]*:[\s*_`]*([0-9a-f]{7,40})\.\.\.?([0-
 # `Started: <ISO-8601 UTC>` on the in-progress marker /aaxis-oro:review writes before dispatching its lenses.
 STARTED = re.compile(r"^[\s>*_#-]*started[\s*_]*:[\s*_`]*(\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d)?(?:\.\d+)?(?:Z|[+-]\d\d:?\d\d)?)", re.I | re.M)
 IN_PROGRESS_TTL = 2 * 3600
-# An approved review still covers HEAD while the branch's own commits since its Range head change at most this many
-# production lines (added + deleted); see review_delta.
+# `Round: <n>` in review.md: which review pass wrote the verdict. After MAX_ROUNDS without approval the person decides.
+ROUND = re.compile(r"^[\s>*_#-]*round[\s*_]*:[\s*_`]*(\d+)", re.I | re.M)
+MAX_ROUNDS = 2
+# An approved or skipped review still covers HEAD while the branch's own commits since its Range head change at most this
+# many production lines (added + deleted, see review_delta) and nothing high-risk (see review_risk).
 SMALL_DELTA_LINES = 20
 TASK_ONLY = re.compile(r"^\.oro-ai/")
 E2E_FILE = re.compile(r"(?:\.feature|\.steps\.ts)$")
@@ -44,6 +47,11 @@ USER_VISIBLE_EXCLUDE = re.compile(r"/Tests/|/Migrations/Data/Demo/")
 SMALL_FILES = 3
 RISK_PATH = re.compile(r"/Migrations/|acl|security|workflows?\.ya?ml|/workflows/|Interceptor", re.I)
 RISK_CONTENT = re.compile(r"^\+.*(?:decorates:|aaxis_aspect\.interceptor|acl_resource|permission)", re.M)
+# High-risk since a review, whatever the size: RISK_PATH/RISK_CONTENT above plus these (wider than the SMALL gate's lists).
+STALE_PATH = re.compile(r"(?:^|/)config/|(?:^|/)composer\.(?:json|lock)$|(?i:permission)")
+# ACL attributes/annotations and permission checks: removing one is as risky as adding it.
+STALE_ACL = re.compile(r"#\[Acl|@Acl|isGranted|is_granted")
+STALE_EXEMPT = re.compile(r"^\.oro-ai/|\.md$|(?:^|/)(?:Tests|tests)/|/translations/")
 BASES = ("origin/develop", "develop", "origin/main", "main", "origin/master", "master")
 STATUS_STUB = "# %s status\n\nOne line per milestone (date, step, result).\n\n- [ ] plan written (plan.md)\n" \
               "- [ ] architect-gate verdict saved (architect-gate.md)\n- [ ] e2e scenario red (user-visible changes; else n/a)\n- [ ] implementation green\n" \
@@ -154,7 +162,7 @@ def review_delta(root, reviewed):
     merging develop) and everything they bring in are ignored, and the per-commit numstat of the remaining commits is
     summed over production files only (is_prod: tests, translations, demo data, e2e and .oro-ai/ never count).
     """
-    out = git(root, "log", "--first-parent", "--no-merges", "--no-renames", "--numstat", "--format=", "%s..HEAD" % reviewed)
+    out = git(root, "-c", "core.quotepath=false", "log", "--first-parent", "--no-merges", "--no-renames", "--numstat", "--format=", "%s..HEAD" % reviewed)
     if out is None:
         return None
     total = 0
@@ -167,7 +175,7 @@ def review_delta(root, reviewed):
     # whose every column is +/- differs from ALL parents, i.e. the resolution itself. Lines taken verbatim from one
     # parent have a blank column and a clean merge prints no hunks at all, so both count 0.
     for merge in (git(root, "rev-list", "--first-parent", "--merges", "%s..HEAD" % reviewed) or "").split():
-        diff = git(root, "show", "--cc", "--format=", "-U0", "--no-renames", merge)
+        diff = git(root, "-c", "core.quotepath=false", "show", "--cc", "--format=", "-U0", "--no-renames", merge)
         if diff is None:
             return None
         path, cols = None, 0
@@ -181,25 +189,96 @@ def review_delta(root, reviewed):
     return total
 
 
-def review_state(root, key):
-    """(state, reason) of .oro-ai/task/<KEY>/review.md; an approved review is 'stale' unless its Range head covers HEAD.
+def review_risk(root, reviewed):
+    """What high-risk content the branch's own work changed in reviewed..HEAD: '' for none, None when git fails.
+
+    Same walk as review_delta: own non-merge commits, plus the lines a merge resolution itself wrote. High-risk = a
+    RISK_PATH/STALE_PATH file (STALE_EXEMPT files never), an added RISK_CONTENT construct, or a STALE_ACL line.
+    """
+    opts = ("--format=", "-U0", "--no-renames", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/")
+    pre = ("-c", "core.quotepath=false")
+    merges = git(root, "rev-list", "--first-parent", "--merges", "%s..HEAD" % reviewed)
+    if merges is None:
+        return None
+    diffs = [git(root, *pre, "log", "--first-parent", "--no-merges", "-p", *opts, "%s..HEAD" % reviewed)]
+    diffs += [git(root, *pre, "show", "--cc", *opts, merge) for merge in merges.split()]
+    if None in diffs:
+        return None
+    for diff in diffs:
+        path, cols = None, 0
+        for line in diff.split("\n"):
+            if line.startswith("diff --"):
+                kind, rest = line[len("diff --"):].split(" ", 1)
+                if kind == "git":  # "a/<path> b/<path>", both the same without renames
+                    rest = rest.strip('"')[2:]
+                    path = rest[:(len(rest) - 3) // 2].rstrip('"')
+                else:
+                    path = rest.strip('"')
+                path, cols = (None if STALE_EXEMPT.search(path) or E2E_FILE.search(path) else path), 0
+                if path and (RISK_PATH.search(path) or STALE_PATH.search(path)):
+                    return path
+            elif line.startswith("@@"):
+                cols = line.split(" ")[0].count("@") - 1
+            elif path and cols and len(line) >= cols and all(c in "+-" for c in line[:cols]):
+                text = line[0] + line[cols:]
+                if RISK_CONTENT.search(text) or STALE_ACL.search(text):
+                    return "permission or risk construct in %s" % path
+    return ""
+
+
+def stale_reason(root, m):
+    """'' when the `Range:` match `m` of a review.md still covers HEAD, else why not.
 
     Covers = the head is HEAD, or an ancestor of HEAD (a rebase makes it stale) whose branch-own, non-merge commits since
-    changed at most SMALL_DELTA_LINES production lines (review_delta); merge-only and non-production changes are free.
+    touch nothing high-risk (review_risk) and at most SMALL_DELTA_LINES production lines (review_delta); merge-only and
+    non-production changes are free.
     """
+    if not m:
+        return "no Range: <base>..<head> line"
+    head = git(root, "rev-parse", "HEAD")
+    reviewed = git(root, "rev-parse", "--verify", "-q", m.group(2) + "^{commit}")
+    if reviewed and reviewed == head:
+        return ""
+    since = "reviewed %s, HEAD is %s" % (m.group(2)[:10], (head or "?")[:10])
+    if not reviewed or git(root, "merge-base", "--is-ancestor", reviewed, "HEAD") is None:
+        return since + " (not an ancestor)"
+    risk, delta = review_risk(root, reviewed), review_delta(root, reviewed)
+    if risk is None or delta is None:
+        return since + " (git could not read the changes since)"
+    if risk:
+        return since + " (high-risk change since: %s)" % risk
+    if delta > SMALL_DELTA_LINES:
+        return since + " (over %d production lines changed by the branch's own commits)" % SMALL_DELTA_LINES
+    return ""
+
+
+def review_state(root, key):
+    """(state, reason) of .oro-ai/task/<KEY>/review.md; 'approved' and 'skipped' are 'stale' unless their Range covers HEAD."""
     text = read_text(os.path.join(task_dir(root, key), "review.md"))
     state, reason = verdict_of(text)
-    if state == "approved":
+    if state in ("approved", "skipped"):
         m = RANGE.search(text)
-        head = git(root, "rev-parse", "HEAD")
-        reviewed = m and git(root, "rev-parse", "--verify", "-q", m.group(2) + "^{commit}")
-        delta = reviewed and reviewed != head and git(root, "merge-base", "--is-ancestor", reviewed, "HEAD") is not None \
-            and review_delta(root, reviewed)
-        covered = bool(reviewed) and (reviewed == head or (delta is not None and delta is not False and delta <= SMALL_DELTA_LINES))
-        state, reason = ("approved", reason) if covered else (
-            "stale", "no Range: <base>..<head> line" if not m else "reviewed %s, HEAD is %s (not an ancestor, or over %d "
-            "production lines changed by the branch's own commits)" % (m.group(2)[:10], (head or "?")[:10], SMALL_DELTA_LINES))
+        why = stale_reason(root, m)
+        if why:
+            if state == "skipped":
+                why += ("; a skipped verdict needs 'Range: <base sha>..<HEAD sha>' (git merge-base <base> HEAD, git "
+                        "rev-parse HEAD), written only while the change is still trivial")
+            state, reason = "stale", why
     return state, reason
+
+
+def review_round(text):
+    """The `Round:` of a review.md; 1 when it has none."""
+    m = ROUND.search(text or "")
+    return int(m.group(1)) if m else 1
+
+
+def next_step(root, key):
+    """What to do about a changes-requested review.md."""
+    n = review_round(read_text(os.path.join(task_dir(root, key), "review.md")))
+    if n >= MAX_ROUNDS:
+        return "round %d did not pass: stop and ask the person; no further review on your own" % n
+    return "fix the must-fix findings, commit, then /aaxis-oro:review re-reviews the delta (round %d)" % (n + 1)
 
 
 def in_progress(root, key, now=None):
@@ -233,9 +312,12 @@ def review_problem(root, key):
     if state == "in-progress":
         return ("review in progress (.oro-ai/task/%s/review.md says 'Verdict: in-progress'; not approved until "
                 "/aaxis-oro:review writes its final verdict)" % key)
-    return None if state in ("approved", "skipped") else (
-        "review: %s%s (run /aaxis-oro:review; .oro-ai/task/%s/review.md needs 'Verdict: approved' and a "
-        "'Range: <base>..<head>' covering HEAD, or 'Verdict: skipped - <reason>')" % (state, ": " + reason if reason else "", key))
+    if state in ("approved", "skipped"):
+        return None
+    todo = next_step(root, key) if state == "changes-requested" else "run /aaxis-oro:review"
+    return ("review: %s%s (%s; .oro-ai/task/%s/review.md needs 'Verdict: approved', or 'Verdict: skipped - <reason>' "
+            "for a trivial change, each with a 'Range: <base>..<head>' covering HEAD)"
+            % (state, ": " + reason if reason else "", todo, key))
 
 
 def branch_files(root):

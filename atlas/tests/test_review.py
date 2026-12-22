@@ -414,6 +414,9 @@ class TicketBranchBase(ReviewBase):
     def review(self, text):
         self.write(".oro-ai/task/BUC-9/review.md", text)
 
+    def skip(self):
+        self.review("Verdict: skipped - docs only\nRange: %s..%s\n" % (self.sha("HEAD~1"), self.sha()))
+
     def task_check(self, env=None):
         return subprocess.run([sys.executable, EXE, "task", "check"], cwd=self.root, capture_output=True, text=True,
                               env=dict(os.environ, HOME=self.home, **(env or {})))
@@ -432,7 +435,8 @@ class SupplementaryReviewTest(TicketBranchBase):
         cases = (("", "missing"), ("Verdict: changes-requested\nRange: %s..%s\n" % (base, head), "changes-requested"),
                  ("Verdict: approved\n", "stale"), ("Verdict: approved\nRange: %s..%s\n" % (base, base), "stale"),
                  ("Verdict: approved\nRange: %s..%s\n" % (base[:12], head[:12]), "approved"),
-                 ("Verdict: skipped\n", "no-verdict"), ("Verdict: skipped - docs only\n", "skipped"))
+                 ("Verdict: skipped\n", "no-verdict"), ("Verdict: skipped - docs only\n", "stale"),
+                 ("Verdict: skipped - docs only\nRange: %s..%s\n" % (base, head), "skipped"))
         for text, state in cases:
             self.review(text)
             self.assertEqual(task.review_state(self.root, "BUC-9")[0], state, text)
@@ -527,7 +531,7 @@ class SupplementaryReviewTest(TicketBranchBase):
 
     def test_task_check_warns_on_missing_or_empty_root_cause_without_failing(self):
         from atlas import task
-        self.review("Verdict: skipped - test\n")
+        self.skip()
         self.assertNotIn("Root cause", self.task_check().stdout)  # no plan.md: nothing to check
         task.init(self.root, "BUC-9")  # stub: heading + guidance prose only counts as empty
         for text, warned in ((None, "an empty"), ("# p\n\n## Tests\n\nx\n", "no"),
@@ -547,7 +551,7 @@ class SupplementaryReviewTest(TicketBranchBase):
         p = self.push()
         self.assertEqual(p.returncode, 20)
         self.assertIn("review-ticket-push", p.stderr)
-        self.review("Verdict: skipped - docs only\n")
+        self.skip()
         self.assertEqual(self.push().returncode, 0)
         self.review("Verdict: approved\nRange: %s..%s\n" % (self.sha("HEAD~1"), self.sha()))
         self.assertEqual((self.push().returncode, self.push().stderr), (0, ""))
@@ -573,6 +577,87 @@ class SupplementaryReviewTest(TicketBranchBase):
         self.git("checkout", "-qb", "chore/cleanup")
         self.assertEqual(self.push().returncode, 0)
 
+    def commit_text(self, path, text):
+        self.write(path, text)
+        self.git("add", "-A", path)
+        self.git("commit", "-qm", "edit " + path)
+
+    def test_small_high_risk_change_after_review_is_stale(self):
+        from atlas import task
+        cases = (("config/packages/security.yaml", "security: {}\n"),
+                 ("config/packages/test/framework.yaml", "framework: {}\n"),
+                 ("src/Foo/Resources/config/services.yml", "services: {}\n"),
+                 ("src/Foo/Migrations/Schema/v1_1/Drop.php", "<?php\n$schema->dropTable('t');\n"),
+                 ("composer.json", '{"require": {"a/b": "*"}}\n'),
+                 ("composer.lock", '{"packages": [{"name": "oro/platform", "version": "7.0.0"}]}\n'),
+                 ("src/Foo/Acl/Voter.php", "<?php\n"),
+                 ("src/Foo/Interceptor/X.php", "<?php\n"),
+                 ("src/Foo/Controller/C.php", "<?php\n#[AclAncestor('x')]\n"),
+                 ("src/Foo/Bar.php", "<?php\n// decorates: x\n"),
+                 ("src/Foo/Na\u00efve permission.php", "<?php\n"))
+        for path, text in cases:
+            for verdict in ("approved", "skipped - tiny"):
+                self.git("checkout", "-q", "-B", "feature/BUC-9")
+                before = self.sha()
+                self.review("Verdict: %s\nRange: %s..%s\n" % (verdict, self.sha("HEAD~1"), before))
+                self.commit_text(path, text)
+                self.assertEqual(task.review_state(self.root, "BUC-9")[0], "stale", path)
+                self.assertEqual(self.push().returncode, 20, path)
+                self.git("reset", "-q", "--hard", before)
+
+    def test_removed_acl_is_stale_and_low_risk_paths_are_free(self):
+        from atlas import task
+        self.commit_text("src/Foo/C.php", "<?php\n#[AclAncestor('x')]\nclass C {}\n")
+        self.approve_head()
+        self.commit_text("src/Foo/Tests/Unit/AclTest.php", "<?php // permission\n")
+        self.commit_text("docs/security.md", "permission\n")
+        self.commit_text("src/Foo/Plain.php", "<?php\n$a = 1;\n")
+        self.assertEqual(task.review_state(self.root, "BUC-9")[0], "approved")
+        self.commit_text("src/Foo/C.php", "<?php\nclass C {}\n")
+        self.assertEqual(task.review_state(self.root, "BUC-9")[0], "stale")
+
+    def test_skipped_then_large_change_is_stale(self):
+        from atlas import task
+        self.skip()
+        for n in range(30):
+            self.write("src/Foo/Big%d.php" % n, "<?php\n" + "$a = 1;\n" * 50)
+        self.write("src/Foo/Migrations/Schema/v1_1/Drop.php", "<?php\n$schema->dropTable('t');\n")
+        self.git("add", "src")
+        self.git("commit", "-qm", "big")
+        self.assertEqual(task.review_state(self.root, "BUC-9")[0], "stale")
+        self.assertEqual(self.push().returncode, 20)
+
+    def test_skipped_without_range_says_what_to_write(self):
+        self.review("Verdict: skipped - docs only\n")
+        p = self.push()
+        self.assertEqual(p.returncode, 20)
+        self.assertIn("a skipped verdict needs 'Range: <base sha>..<HEAD sha>'", p.stderr)
+
+    def test_base_merge_bringing_high_risk_files_is_free_but_resolving_them_is_not(self):
+        from atlas import task
+        self.commit_text("config/a.yaml", "a: 0\n")
+        self.git("checkout", "-qb", "develop-side")
+        self.commit_text("composer.json", "{}\n")
+        self.commit_text("config/a.yaml", "a: 1\n")
+        self.git("checkout", "-q", "feature/BUC-9")
+        self.commit_text("config/a.yaml", "a: 2\n")
+        self.approve_head()
+        approved = self.sha()
+        subprocess.run(["git", "-C", self.root, "merge", "--no-ff", "-m", "m", "develop-side"], capture_output=True)
+        self.commit_text("config/a.yaml", "a: 3\n")  # concludes the merge with a hand-written resolution
+        self.assertEqual(task.review_state(self.root, "BUC-9")[0], "stale")
+        self.git("reset", "-q", "--hard", approved)
+        subprocess.run(["git", "-C", self.root, "merge", "--no-ff", "-X", "ours", "-m", "m", "develop-side"],
+                       check=True, capture_output=True)
+        self.assertEqual(task.review_state(self.root, "BUC-9")[0], "approved")
+
+    def test_changes_requested_message_follows_the_round(self):
+        text = "Verdict: changes-requested\nRange: %s..%s\n" % (self.sha("HEAD~1"), self.sha())
+        self.review(text)
+        self.assertIn("re-reviews the delta (round 2)", self.task_check().stdout)
+        self.review(text + "Round: 2\n")
+        self.assertIn("stop and ask the person", self.push().stderr)
+
 
 class StopReviewGateTest(TicketBranchBase):
     """stop.py warns (severity warn, never blocks) on the main session's Stop until a fresh review covers finished (committed, clean) ticket code."""
@@ -591,7 +676,7 @@ class StopReviewGateTest(TicketBranchBase):
     def test_fresh_approved_or_skipped_review_allows_stop(self):
         self.review("Verdict: approved\nRange: %s..%s\n" % (self.sha("HEAD~1"), self.sha()))
         self.assertIsNone(self.stop()[1])
-        self.review("Verdict: skipped - docs only\n")
+        self.skip()
         self.assertIsNone(self.stop()[1])
 
     def test_stale_review_blocks_again(self):
@@ -615,13 +700,13 @@ class StopReviewGateTest(TicketBranchBase):
         self.git("checkout", "-qb", "feature/BUC-10", "HEAD~1")
         self.assertIsNone(self.stop()[1])
 
-    def test_changes_requested_on_head_asks_for_fixes(self):
-        self.review("Verdict: changes-requested\nRange: %s..%s\n" % (self.sha("HEAD~1"), self.sha()))
-        out = self.stop()[1]
-        self.assertNotIn("decision", out)
-        self.assertIn("must-fix", out["systemMessage"])
-        self.review("Verdict: changes-requested\nRange: %s..%s\n" % (self.sha("HEAD~1"), self.sha("HEAD~1")))
-        self.assertNotIn("must-fix", self.stop()[1]["systemMessage"])
+    def test_changes_requested_asks_for_fixes_and_never_offers_a_skip(self):
+        for head in ("HEAD", "HEAD~1"):  # before and after the fixes are committed
+            self.review("Verdict: changes-requested\nRange: %s..%s\n" % (self.sha("HEAD~1"), self.sha(head)))
+            out = self.stop()[1]
+            self.assertNotIn("decision", out)
+            self.assertIn("must-fix", out["systemMessage"])
+            self.assertNotIn("trivial change record", out["systemMessage"])
 
     def marker(self, head=None, started=None):
         from datetime import datetime, timezone

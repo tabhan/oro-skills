@@ -78,7 +78,7 @@
   "say so and let the user decide"
  ],
  "sha256": {
-  "process-rules": "60442eb458eaa660733c63e330e7ab63633f32c7ae458cc5fd2214e41c7d4e0d",
+  "process-rules": "28159be3eb770c3e9ea4e45aeafa7f7f173bf9f37c4b0d0cef31482096ee3829",
   "review-rules": "8634676d6445ca9028153b9f6d7191871d6f193581877956c1fa44eda9e6e966",
   "plan-rules": "f2650e53b06f600b2e55bfb82eb0b5ae0f1f1022b129264c2637bf82797ffd9c"
  },

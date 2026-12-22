@@ -118,7 +118,8 @@ class InstallTest(Repo):
         self.assertIn("review-ticket-push", p.stderr)
         self.assertEqual(self.read("args"), "origin\n")
         self.assertIn("refs/heads/feature/BUC-1", self.read("refs"))
-        self.put(".oro-ai/task/BUC-1/review.md", "Verdict: skipped - test\n")
+        head = self.git("rev-parse", "HEAD").stdout.strip()
+        self.put(".oro-ai/task/BUC-1/review.md", "Verdict: skipped - test\nRange: %s..%s\n" % (head, head))
         self.assertEqual(self.git("push", "-q", "origin", "HEAD").returncode, 0)
 
     def test_husky_keeps_working_and_static_setup_leaves_it_alone(self):

@@ -21,9 +21,12 @@ documents, phase lists and approvals, never the steps below. Rationale and detai
 5. Before push: `/aaxis-oro:review` (official `orocommerce-review` pack plus the Aaxis lenses) writes
    `.oro-ai/task/<TICKET>/review.md` (`Verdict:`, `Range: <base>..<head>`); the `git push` hook and `aaxis-oro task
    check` fail until an approved verdict covers HEAD. It keeps covering HEAD while the branch's own commits since change
-   at most 20 production lines (merges, tests, translations, `.oro-ai/` do not count); more needs a single-reviewer
-   delta review of `<reviewed head>..HEAD`. The Stop hook warns (never blocks) once the code is committed and the tree
-   is clean, until reviewed or findings are fixed and re-reviewed. A trivial change records `Verdict: skipped - <reason>`.
+   at most 20 production lines and nothing high-risk (migrations, permissions/ACL/security, workflows, interceptors,
+   `config/`, `composer.json`/`composer.lock`, risk constructs); base merges, tests, translations, `.oro-ai/` do not
+   count. Otherwise a single-reviewer delta review of `<reviewed head>..HEAD`. Only functional, security and data
+   problems block; after two rounds without approval, stop and ask. The Stop hook warns (never blocks) once the code is
+   committed and the tree is clean, until reviewed or findings are fixed and re-reviewed. A trivial change records
+   `Verdict: skipped - <reason>` with its `Range:`; it expires the same way.
 6. Root cause before fix, for every problem (bug, CI/test failure, review finding, data issue): state the root cause
    with evidence (file:line, log, reproduction) and its layer (code / test / data / environment / config / upstream)
    before proposing a fix, and change that layer. A change that only hides the symptom (skip, suppress, catch-all,

@@ -7,9 +7,10 @@ holds the why and the detail; open it when a rule is disputed or a reviewer need
 
 - **Fast paths.** A command's fast path may skip plan documents, phase lists and approvals; it never skips the numbered
   steps, because the commit, push and Stop hooks read their evidence (`task check`, `architect-gate.md`, `review.md`).
-- **Step 5, Stop hook.** Once the ticket's code is committed and the tree is clean, Claude cannot end its turn until
-  `/aaxis-oro:review` has run (or `changes-requested` findings are fixed and re-reviewed). `git push` and
-  `aaxis-oro task check` fail until an approved verdict covers HEAD; a new code commit needs a new review.
+- **Step 5, review.** `git push` and `aaxis-oro task check` fail until an approved (or skipped) verdict covers HEAD;
+  the Stop hook only warns. High-risk content expires a verdict at any size because a few lines there (ACL, a migration,
+  a dependency) can break security or data. Only functional, security and data problems block, and a second
+  `changes-requested` round goes to the person, so review does not loop on taste.
 - **Step 6, root cause before fix.** For every problem handled (bug, CI or test failure, review finding, data issue),
   before proposing a fix state the root cause with evidence (file:line, log, reproduction) and the layer it lives in:
   code / test / data / environment / config / upstream. The fix changes that layer. Making the symptom disappear
