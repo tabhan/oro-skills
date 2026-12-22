@@ -111,6 +111,20 @@ printed. The human-only `ORO_ATLAS_ENFORCE=0` turns a deny into a warning.
   project. It asks before a `git merge` of anything but the branch's recorded base (every merge when none is
   recorded): a review reads only the commits made on the current branch, so merged commits are not covered. Session start notes a hook it cannot install, and `setup status` has a `review-hooks` row.
 
+## Permission allowlist
+
+`setup sync` appends these to `permissions.allow` in the project's `.claude/settings.json` (commit it to share). Existing
+entries and `deny`/`ask` rules are kept, `--dry-run` writes nothing, invalid JSON is left alone. `:*` allows any arguments:
+
+- `aaxis-oro atlas <entity|event|service|tag|unsafe|grid|workflow|operation|mq|config|layout|js|search|notes|status>:*`
+- `aaxis-oro version:*`, `review check:*`, `task check:*`, `task small:*`, `task timing:*`, `setup status:*`,
+  `env check:*`, `spec coverage:*`
+- `aaxis-oro test local-test phpunit:*`, `test local-test e2e:*`. A test run executes the code under test and takes the
+  runner's own flags (PHPUnit report paths included), so these are only as safe as the tests.
+- Exact, no arguments: `aaxis-oro task base`, `spec report`, `test local-test verify`, `test local verify`
+
+Everything else still prompts, as do calls by the plugin's absolute path or with flags before the subcommand.
+
 ## Git pre-commit hook (static checks)
 
 `aaxis-oro setup sync` also enables the seven Oro plugins in the project's git-excluded `.claude/settings.local.json` (they are disabled globally). It installs a managed `pre-commit` (template `templates/git-hooks/pre-commit.sh`, header

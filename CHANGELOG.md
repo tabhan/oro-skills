@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.35.0
+
+- `setup sync` adds allow rules for read-only and test/check commands to the project's `.claude/settings.json`
+  (list: README "Permission allowlist"), so they stop prompting. Run it and commit the file.
+
 ## 0.34.0
 
 - The base branch is asked, never guessed: `aaxis-oro task base <branch>` records it per branch; `task init` and

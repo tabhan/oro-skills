@@ -160,8 +160,9 @@ def sync(root, dry):
     if not dry:
         reviewhooks.opt_in(root)
     lines += reviewhooks.install(root, dry)  # after the static hook: rewriting it drops the review block
-    from projsetup import plugins
+    from projsetup import permissions, plugins
     lines += plugins.sync(root, dry)
+    lines += permissions.sync(root, dry)
     return lines, 0
 
 
