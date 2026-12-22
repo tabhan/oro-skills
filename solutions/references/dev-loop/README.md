@@ -10,8 +10,8 @@ Open the matching file before acting on a trigger.
 | Service overrides | `service-overrides.md` | `autowire: true` ban, `@doctrine` injection, repositories (never inline DQL/QueryBuilder in services, listeners, commands) |
 | System config groups | `system-config-groups.md` | Adding `*_cron_definition` or shared system-config fields |
 
-Overriding an Oro service method: [../override-core-service.md](../override-core-service.md). Atlas first, even for
-investigation, before reading `vendor/`: `aaxis-oro atlas <event|tag|service|grid|...> <term>` (atlas skill).
+Overriding an Oro service method: [../override-core-service.md](../override-core-service.md). Which hook exists:
+`aaxis-oro atlas <event|tag|service|grid|...> <term>` (atlas skill, "Rules").
 
 ## After switching branch or pulling
 

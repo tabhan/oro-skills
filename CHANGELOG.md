@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.35.2
+
+- Rule text stated twice now points to one statement; no rule changes. `setup sync` refreshes the `plan-rules` block.
+- No fixed checkout or project path left in the agents or `atlas/eval` (`run_eval.py --project` is required).
+
 ## 0.35.1
 
 - Fix: `review check --range=--output=<file>` overwrote any file. Option-like values are refused.

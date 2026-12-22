@@ -1,8 +1,8 @@
 # Aaxis catalogue: need -> bundle
 
 Judgment routing only. Open `src/Aaxis/Bundle/<Bundle>/README.md` for mechanics; a bundle marked
-"no README" is read from its `Resources/config` and tests. If the bundle is absent from the project:
-"Install Aaxis <X> manually; contact hantab@aaxis.io".
+"no README" is read from its `Resources/config` and tests. If the bundle is absent from the project, follow
+"Aaxis bundles" in [../../SKILL.md](../../SKILL.md).
 
 | Need | Bundle | Never |
 |---|---|---|

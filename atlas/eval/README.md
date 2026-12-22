@@ -1,13 +1,13 @@
 # atlas activation eval
 
-Measures whether an agent, given a realistic Oro task in /opt/projects/buckman, reaches for `atlas`
+Measures whether an agent, given a realistic Oro task in the project named by `--project`, reaches for `atlas`
 and uses a sensible subcommand (`prompts.json` -> `expect` lists the acceptable ones).
 
-Run (needs `claude` on PATH and a built index: `aaxis-oro atlas build --project /opt/projects/buckman`):
+Run (needs `claude` on PATH and a built index: `aaxis-oro atlas build --project <root>`):
 
-    ./run_eval.py                      # smoke: first 3 prompts
-    ./run_eval.py --ids slug-redirect,grid-x
-    ./run_eval.py --all              # full 15 prompts (default budget $3/run)
+    ./run_eval.py --project <root>                       # smoke: first 3 prompts
+    ./run_eval.py --project <root> --ids slug-redirect,grid-x
+    ./run_eval.py --project <root> --all                 # full 15 prompts (default budget $3/run)
 
 Safety: `claude -p --permission-mode plan`, tools limited to Bash/Read/Grep/Glob/Skill, Edit/Write/NotebookEdit
 disallowed, Bash allowlisted to atlas/grep/rg/ls/cat, per-run `--max-budget-usd`, no session persistence.

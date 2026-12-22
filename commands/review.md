@@ -21,8 +21,7 @@ let a reviewer fix its own findings. Never poll agent status; wait for completio
    Delta mode, when the previous review's head `$PREV` is an ancestor of HEAD and either
    - it is `changes-requested` with a `Range:` (`$PREV` = its head; no commit since: stop, fix first), or
    - it is approved and `task check` reports it stale: own commits changed more than `task.SMALL_DELTA_LINES` = 20
-     production lines, or anything high-risk at any size (`task.review_risk`: migrations, permissions/ACL/security,
-     workflow definitions, interceptors, `composer.json`/`composer.lock`, an added risk construct). Clean
+     production lines, or anything high-risk at any size (`task.review_risk`, listed in Ticket process step 5). Clean
      merges, tests, translations and `.oro-ai/` never count; hand-edited lines in a merge conflict do.
    Then:
    - ONE reviewer (sonnet): `aaxis-oro:aaxis-reviewer` lens `aaxis`, or `orocommerce-review:review-changes` rereview

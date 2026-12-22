@@ -15,15 +15,8 @@ holds the why and the detail; open it when a rule is disputed or a reviewer need
   the Stop hook only warns. High-risk content expires a verdict at any size because a few lines there (ACL, a migration,
   a dependency) can break security or data. Only functional, security and data problems block, and a second
   `changes-requested` round goes to the person, so review does not loop on taste.
-- **Step 6, root cause before fix.** For every problem handled (bug, CI or test failure, review finding, data issue),
-  before proposing a fix state the root cause with evidence (file:line, log, reproduction) and the layer it lives in:
-  code / test / data / environment / config / upstream. The fix changes that layer. Making the symptom disappear
-  elsewhere (skip, suppress, catch-all, retry, loosened assertion, mocking away the failing dependency, special-cased
-  data) is a workaround: label it so and get the user's approval. "Out of scope" never justifies fixing a symptom
-  instead of the cause; say so and let the user decide. A delegated diagnosis returns the layer and a root-cause fix
-  recommendation. After three fix attempts for the same problem that did not resolve it, stop and report: what failed,
-  what was tried, and the current root-cause hypothesis. Never weaken an assertion, skip a test or delete a test to
-  make a run pass; if the test itself is wrong, say why in `plan.md` and get approval.
+- **Step 6, root cause before fix.** Stated in full in the block; nothing is added here. Layers:
+  code / test / data / environment / config / upstream.
 - **Step 7.** Standard deploy steps (cache clear/warmup, `oro:migration:load`, `oro:migration:data:load`, assets
   build, cron/consumers) are never listed; only the reviewers' Deploy notes are.
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Activation eval: does an agent reach for `atlas`, and with a sensible subcommand?
 
-Usage: run_eval.py [--ids a,b,c | --limit N | --all] [--budget USD] [--model M]
+Usage: run_eval.py --project P [--ids a,b,c | --limit N | --all] [--budget USD] [--model M]
 Read-only: Bash is limited to a read-only allowlist and Edit/Write tools are not exposed.
 """
 import argparse, json, os, re, shlex, subprocess, sys, time
@@ -9,7 +9,6 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ATLAS_BIN = HERE.parent / "bin"
-PROJECT = "/opt/projects/buckman"
 GUARD = ("This is a read-only evaluation: do NOT edit, write or create any file and do not run "
          "state-changing commands.")
 ENV_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
@@ -91,7 +90,7 @@ def run_one(case, args):
         cmd += ["--plugin-dir", args.plugin_dir, "--setting-sources", "project"]
     t0 = time.time()
     try:
-        p = subprocess.run(cmd, cwd=PROJECT, env=env, capture_output=True, text=True, timeout=args.timeout)
+        p = subprocess.run(cmd, cwd=args.project, env=env, capture_output=True, text=True, timeout=args.timeout)
     except subprocess.TimeoutExpired as exc:
         out = exc.stdout.decode(errors="replace") if isinstance(exc.stdout, bytes) else exc.stdout
         p = subprocess.CompletedProcess(cmd, -9, out or "", "")
@@ -117,6 +116,7 @@ def run_one(case, args):
 
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("--project", required=True, help="the Oro project the prompts are run in")
     ap.add_argument("--ids")
     ap.add_argument("--limit", type=int)
     ap.add_argument("--all", action="store_true")

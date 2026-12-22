@@ -24,8 +24,7 @@ bundle already offers the registry, extend it ([aaxis/rules.md](aaxis/rules.md))
 
 ## Aaxis bundles never depend on the project
 
-Code under `src/Aaxis/` must not reference project classes, entities, services or translations. Run the check in
-[aaxis/rules.md](aaxis/rules.md) on any diff touching `src/Aaxis/`.
+Rule and check: [aaxis/rules.md](aaxis/rules.md) "MUST NOT" and "Review check"; run it on any diff touching `src/Aaxis/`.
 
 ## Follow Oro precedent
 

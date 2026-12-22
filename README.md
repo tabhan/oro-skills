@@ -189,11 +189,11 @@ exists) on a branch whose name holds a ticket key (`[A-Z][A-Z0-9]+-<n>`); elsewh
   (`git config branch.<name>.aaxisBase`, shared by worktrees; a bare name means `origin/<name>` when it exists);
   `aaxis-oro task base` prints it (exit 1 with what to run when there is none). `task init` tells the agent to ask.
   Without a record, or when the recorded branch is gone, the branch's changes are unknown, never "none": `task check`
-  fails, `task small` says not SMALL, the commit hook warns, and the push and Stop gates require a covering review.
+  fails, `task small` says not SMALL, the commit hook warns, the push gate requires a covering review and the Stop
+  hook warns.
   A branch whose HEAD another remote branch already holds has nothing to review and pushes without a record.
   Branches already in flight are asked the first time; no `setup sync` needed.
-- Plan approval: `plan.md` carries `High-risk items: none` or the list; a listed item gets one advisory
-  `design-reviewer` pass, and the person approves the plan before implementation when the change is not SMALL (`task small`) or an item is listed. No hook enforces it and there is no
+- Plan approval (process rule 2): no hook enforces it and there is no
   verdict file; old `architect-gate.md` files are ignored, and `task gate-diff`/`gate-record` only say they are retired.
 - `aaxis-oro task small [KEY]` prints `SMALL` (exit 0) or `not SMALL: <reason>` (exit 1): at most 3 files outside
   `.oro-ai/`, no risk path or added `decorates:`/interceptor/ACL construct.
@@ -206,10 +206,8 @@ exists) on a branch whose name holds a ticket key (`[A-Z][A-Z0-9]+-<n>`); elsewh
   `*.feature`/`*.steps.ts`.
 - Supplementary review (`/aaxis-oro:review`; flow, verdict and marker formats, delta mode: `commands/review.md`) writes
   `.oro-ai/task/<KEY>/review.md` (`Verdict: approved|changes-requested|skipped - <reason>`, `Range: <base>..<head>`,
-  `Round: <n>`). Only functional, security and data problems block; at most two rounds (the second re-reviews the delta),
-  then the person decides. An approved or skipped review covers HEAD when its head is HEAD, or an ancestor (a rebase is
-  stale) whose branch-own commits since touch nothing high-risk (`task.review_risk`: migrations, permissions/ACL/security,
-  workflow definitions, interceptors, `composer.json`/`composer.lock`, added risk constructs; any size) and change at most
+  `Round: <n>`). What blocks and how many rounds: process rule 5. An approved or skipped review covers HEAD when its head is HEAD, or an ancestor (a rebase is
+  stale) whose branch-own commits since touch nothing high-risk (`task.review_risk`; the list is in process rule 5) and change at most
   `task.SMALL_DELTA_LINES` (20) production lines (`is_prod`; tests, translations, `.oro-ai/` do not count). Only the branch's own commits are read (`git log
   --first-parent --no-merges`), so merging develop is ignored. Once
   the branch has committed code, `task check` fails without a covering approved/skipped review and

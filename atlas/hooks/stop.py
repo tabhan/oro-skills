@@ -2,8 +2,8 @@
 """Stop hook: the enforcement-bypass reminder, and the supplementary-review gate when coding on a ticket is finished.
 
 Review gate (check `review-ticket-stop`): a setup project on a ticket branch with committed code (outside .oro-ai/),
-a tree with no uncommitted code and no approved/skipped review.md covering HEAD blocks the main session's Stop once
-per stop chain (`stop_hook_active` lets the second Stop through). Subagents are exempt; the main session owns the review.
+a tree with no uncommitted code and no approved/skipped review.md covering HEAD warns (checks.yml severity; a `deny`
+severity would block the main session's Stop once per stop chain, `stop_hook_active` letting the second through). Subagents are exempt; the main session owns the review.
 A fresh `Verdict: in-progress` marker (Range head == HEAD, Started within task.IN_PROGRESS_TTL) only warns.
 """
 import json

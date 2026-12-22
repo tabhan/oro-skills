@@ -75,7 +75,7 @@
  "sha256": {
   "process-rules": "a29f538b6798f1f7d543f206e9b26faa40292592780e4bef682b5ef71e94821b",
   "review-rules": "537259005cc29d9a8bddf8b2bbe192edb67012e9af73f95f8b7146bd5dabadd7",
-  "plan-rules": "2b3f192d6e38c00ec00bc63dfe58015cf4cca6aa99751fbc2b269b3185697e4f"
+  "plan-rules": "bc0e7246b7c0db1e309e7a734904b7143c757bddd10792590a7cbc676e10ef66"
  },
  "sha256_note": "Byte-stable on purpose: the blocks sit in every session's cached prompt prefix, so an edit invalidates the cache. Change them deliberately, then refresh these hashes."
 }

@@ -15,7 +15,7 @@ extension calling `setDefined(['choices', 'configs'])`.
 This is the canonical statement of the rule. To wrap / filter / mutate an Oro core service method, default to the
 project's `aaxis_aspect.interceptor` (Aaxis AspectBundle) before `decorates:`. Use a Symfony decorator only when **no
 downstream consumer typehints the concrete class** of the decorated service; check with
-`aaxis-oro atlas unsafe <Class>` (e.g. `ProductRepository`). Run atlas first even for investigation, before reading `vendor/`.
+`aaxis-oro atlas unsafe <Class>` (e.g. `ProductRepository`). Atlas before `vendor/`: atlas skill, "Rules".
 
 **Why decorators bite on Oro:** many consumers typehint the **concrete class** (e.g. `WorkflowAclExtension::__construct(... WorkflowAclMetadataProvider $provider)`).
 A composition decorator fails at container compile time: `TypeError: Argument #N must be of type Foo, FooDecorator given`.

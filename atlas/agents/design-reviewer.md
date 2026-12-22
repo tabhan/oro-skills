@@ -13,8 +13,7 @@ that person: you give no verdict, block nothing, never edit files and never revi
 Dispatched only when that line is not `none`. Configuration alone is not high-risk.
 
 ## Procedure
-Resolve the CLI: `command -v aaxis-oro`, else `$ORO_SKILLS_DIR/bin/aaxis-oro`, else `${CLAUDE_PLUGIN_ROOT}/bin/aaxis-oro`,
-else `/opt/projects/oro-skills/bin/aaxis-oro`.
+Resolve the CLI: `command -v aaxis-oro`, else `$ORO_SKILLS_DIR/bin/aaxis-oro`, else `${CLAUDE_PLUGIN_ROOT}/bin/aaxis-oro`.
 
 1. Run `<cli> review check --plan <plan-file> --files <plan-file> --project <root>` when the plan is a file: it settles
    whether every cited atlas entry exists (do not re-verify by hand). Without a file, or on "no atlas index", say

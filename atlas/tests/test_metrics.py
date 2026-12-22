@@ -2,6 +2,7 @@ import importlib.machinery
 import importlib.util
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -117,6 +118,11 @@ class EvalTest(unittest.TestCase):
 
     def test_prompt_not_terse(self):
         self.assertNotIn("briefly", run_eval.GUARD.lower())
+
+    def test_project_is_a_required_argument(self):
+        p = subprocess.run([sys.executable, run_eval.__file__], capture_output=True, text=True)
+        self.assertEqual(p.returncode, 2)
+        self.assertIn("--project", p.stderr)
 
 
 if __name__ == "__main__":
