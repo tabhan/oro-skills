@@ -1,9 +1,15 @@
 # Changelog
 
+## 0.33.1
+
+- The person approves the plan of non-SMALL changes only (`aaxis-oro task small` decides).
+- `architect-gate` is back as a thin alias of `design-reviewer`, so projects that have not run `setup sync` keep working; it gives no verdict and a saved one is not needed.
+- The `design_review` telemetry field is `high_risk` (CLI `--high-risk`), not `categories`.
+
 ## 0.33.0
 
 - The architect gate is gone: no `architect-gate.md` verdict, no plan section hashes, no `task gate-diff`/`gate-record`, and neither commit nor `task check` asks for one. Old files are ignored; the two commands now only say they are retired.
-- New: plans carry `High-risk items: none` or the list; a high-risk plan gets one advisory review by `aaxis-oro:design-reviewer` (was `architect-gate`), and the person approves every plan before implementation.
+- New: plans carry `High-risk items: none` or the list; a high-risk plan gets one advisory review by `aaxis-oro:design-reviewer` (was `architect-gate`), and the person approves the plan of every non-SMALL change before implementation.
 - New telemetry event `design_review` (counts and category names only), recorded with `aaxis-oro task design-review`. The ingest service must accept it first, else it is dropped. Remove the review if after about 10 of them findings are basically never adopted.
 - Run `aaxis-oro setup sync` to update the rule blocks; until then old rule text still names the removed agent.
 

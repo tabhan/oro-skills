@@ -57,6 +57,13 @@ class PromptGateTest(unittest.TestCase):
             self.assertIn(step, text)
         self.assertIn("atlas unavailable", text)
 
+    def test_old_agent_name_is_an_alias_without_a_verdict(self):
+        text = read(ATLAS_DIR + "/agents/architect-gate.md")
+        self.assertIn("atlas/agents/design-reviewer.md", text)
+        self.assertIn("Give no verdict", text)
+        self.assertIn("no longer needed", text)
+        self.assertIn("./atlas/agents/architect-gate.md", read(REPO + "/.claude-plugin/plugin.json"))
+
 
 class OwnedAgentTest(unittest.TestCase):
     def test_reviewer_agent_resolves_cli_and_degrades(self):

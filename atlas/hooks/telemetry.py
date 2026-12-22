@@ -185,7 +185,7 @@ def decide(payload, spawn=spawn_sender, now=None):
     return None
 
 
-def record_design_review(cwd, categories, findings, adopted, spawn=spawn_sender):
+def record_design_review(cwd, high_risk, findings, adopted, spawn=spawn_sender):
     """Send one `design_review` event (counts and fixed category names only), from `aaxis-oro task design-review`.
 
     Same activation rule as the hooks: nothing outside an Oro project. The CLI has no hook input, so the session id is
@@ -195,7 +195,7 @@ def record_design_review(cwd, categories, findings, adopted, spawn=spawn_sender)
         return
     now = time.time()
     spawn({"event_id": str(uuid.uuid4()), "type": "design_review",
-           "data": {"categories": list(categories), "findings": int(findings), "adopted": int(adopted)},
+           "data": {"high_risk": list(high_risk), "findings": int(findings), "adopted": int(adopted)},
            "session_id": os.environ.get("CLAUDE_CODE_SESSION_ID") or "cli-%s" % uuid.uuid4(),
            "occurred_at": datetime.fromtimestamp(now).astimezone().isoformat(timespec="seconds"), "occurred_ts": now,
            "cwd": cwd, "model": None, "agent_id": "", "transcript_path": None})

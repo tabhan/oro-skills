@@ -28,7 +28,7 @@ GROUPS = {"user": {"git_name", "git_email", "os_user"},
           "project": {"repo_url", "branch", "commit", "oro_version"}}
 DATA = {"session_start": {"source"}, "session_end": {"reason", "duration_s", "prompt_count", "tool_count"},
         "skill_used": {"name"}, "command_used": {"name"},
-        "design_review": {"categories", "findings", "adopted"}}
+        "design_review": {"high_risk", "findings", "adopted"}}
 
 
 def validate(test, event):
@@ -540,7 +540,7 @@ class DesignReviewTest(Base):
     def test_event_carries_counts_and_categories_but_no_branch(self):
         event = T.build_event(self.record(self.proj)[0])
         validate(self, event)
-        self.assertEqual(event["data"], {"categories": ["migration", "security"], "findings": 3, "adopted": 1})
+        self.assertEqual(event["data"], {"high_risk": ["migration", "security"], "findings": 3, "adopted": 1})
         self.assertNotIn("branch", event["project"])
         self.assertNotIn("ABC-1", json.dumps(event))
 
@@ -550,7 +550,7 @@ class DesignReviewTest(Base):
     def test_cli_rejects_unknown_categories_and_impossible_counts(self):
         from atlas import task
         for cats, found, adopted in (("ticket text", "1", "0"), ("", "1", "0"), ("security", "1", "2"), ("security", "-1", "-1")):
-            code = task.main(["design-review", "--categories", cats, "--findings", found, "--adopted", adopted])
+            code = task.main(["design-review", "--high-risk", cats, "--findings", found, "--adopted", adopted])
             self.assertEqual(code, 64, (cats, found, adopted))
 
 

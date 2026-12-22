@@ -53,7 +53,7 @@ STALE_ACL = re.compile(r"#\[Acl|@Acl|isGranted|is_granted")
 STALE_EXEMPT = re.compile(r"^\.oro-ai/|\.md$|(?:^|/)(?:Tests|tests)/|/translations/")
 BASES = ("origin/develop", "develop", "origin/main", "main", "origin/master", "master")
 STATUS_STUB = "# %s status\n\nOne line per milestone (date, step, result).\n\n- [ ] plan written (plan.md)\n" \
-              "- [ ] plan approved by the person (design-reviewer first when High-risk items is not none)\n- [ ] e2e scenario red (user-visible changes; else n/a)\n- [ ] implementation green\n" \
+              "- [ ] design-reviewer (High-risk items not none); plan approved by the person (not SMALL)\n- [ ] e2e scenario red (user-visible changes; else n/a)\n- [ ] implementation green\n" \
               "- [ ] review check / verification\n"
 PLAN_STUB = "# %s plan\n\n## Root cause\n\nEvidence (file:line, log, reproduction), the layer it lives in (code / test / data / environment / " \
             "config / upstream) and why the change fixes that layer, not a symptom (process rule \"Root cause before " \
@@ -450,7 +450,7 @@ RETIRED = ("gate-diff", "gate-record")
 def design_review(root, argv):
     """`task design-review`: count one design review after the person decided (telemetry only, nothing is stored)."""
     ap = argparse.ArgumentParser(prog="aaxis-oro task design-review", description=design_review.__doc__)
-    ap.add_argument("--categories", required=True, help="comma-separated: " + ",".join(RISK_CATEGORIES))
+    ap.add_argument("--high-risk", required=True, help="comma-separated: " + ",".join(RISK_CATEGORIES))
     ap.add_argument("--findings", required=True, type=int, help="findings the review reported")
     ap.add_argument("--adopted", required=True, type=int, help="findings the person adopted")
     ap.add_argument("--project")
@@ -458,9 +458,9 @@ def design_review(root, argv):
         a = ap.parse_args(argv)
     except SystemExit as exc:
         return 64 if exc.code else 0
-    cats = sorted({c.strip() for c in a.categories.split(",") if c.strip()})
+    cats = sorted({c.strip() for c in a.high_risk.split(",") if c.strip()})
     if not cats or set(cats) - set(RISK_CATEGORIES) or not 0 <= a.adopted <= a.findings:
-        sys.stderr.write("aaxis-oro task design-review: categories from %s; 0 <= adopted <= findings\n" % ",".join(RISK_CATEGORIES))
+        sys.stderr.write("aaxis-oro task design-review: --high-risk from %s; 0 <= adopted <= findings\n" % ",".join(RISK_CATEGORIES))
         return 64
     root = _require_project(a.project or root)
     if root is None:

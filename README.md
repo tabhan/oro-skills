@@ -48,6 +48,7 @@ dev     lint | refresh [--all]       lint this plugin | refresh derived state af
 | [spec](spec/) | Spec per feature under `/spec`, AC ids, test tags, coverage reports. |
 | [env](env/) | Local and local-test stack: check, repair, reset, baseline, worker sizing. |
 | agent `design-reviewer` | One-off advisory review of a high-risk plan; findings go to the person approving it. |
+| agent `architect-gate` | Old name of `design-reviewer`, for rules not yet re-synced; no verdict. |
 | `/aaxis-oro:setup` | Foundation setup, `CLAUDE_project.md` rules, `.oro-ai/config.json`, atlas and env hand-off. Idempotent. |
 | `/aaxis-oro:review` | Mandatory supplementary review before push (official pack + Aaxis lenses), verdict in `.oro-ai/task/<KEY>/review.md`. |
 | `/aaxis-oro:notes-migrate` | Project auto-memory to `.oro-ai/notes` (classify, confirm, apply). |
@@ -172,11 +173,11 @@ exists) on a branch whose name holds a ticket key (`[A-Z][A-Z0-9]+-<n>`); elsewh
   committed code, a `plan.md` whose `## Root cause` section is missing or empty (the stub's guidance prose alone counts
   as empty) prints a warning without changing the exit code; features write `n/a - feature`.
 - Plan approval: `plan.md` carries `High-risk items: none` or the list; a listed item gets one advisory
-  `design-reviewer` pass, and the person approves the plan before implementation. No hook enforces it and there is no
+  `design-reviewer` pass, and the person approves the plan of a non-SMALL change (`task small`) before implementation. No hook enforces it and there is no
   verdict file; old `architect-gate.md` files are ignored, and `task gate-diff`/`gate-record` only say they are retired.
 - `aaxis-oro task small [KEY]` prints `SMALL` (exit 0) or `not SMALL: <reason>` (exit 1): at most 3 files outside
   `.oro-ai/`, no risk path or added `decorates:`/interceptor/ACL construct.
-- `aaxis-oro task design-review --categories <list> --findings <n> --adopted <n>` counts one design review (telemetry).
+- `aaxis-oro task design-review --high-risk <list> --findings <n> --adopted <n>` counts one design review (telemetry).
 - `aaxis-oro task phase <KEY> <name> start|end [--note T]` appends timing events to `.oro-ai/task/<KEY>/timing.jsonl`; `task timing <KEY>` prints per-phase durations and the total (both never fail the caller).
 - `review check --staged` (and so the git `pre-commit` hook): `review-ticket-evidence` warns when `STATUS.md` is missing, or production `src/` code changed on the branch
   (vs the first of `origin/develop`, `develop`, `origin/main`, `main`, ...) touches user-visible behaviour
