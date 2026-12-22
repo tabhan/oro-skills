@@ -10,7 +10,7 @@ let a reviewer fix its own findings. Never poll agent status; wait for completio
 
 1. Scope. `KEY` from `$ARGUMENTS` or the branch. Base = the branch's recorded base, `aaxis-oro task base`. Exit 1: never
    pick one yourself; AskUserQuestion which branch this one was cut from (offer the suggested one), record it with
-   `aaxis-oro task base <branch>`, and continue. `BASE=$(git merge-base "$(aaxis-oro task base)" HEAD)`, `HEAD=$(git rev-parse HEAD)`. Uncommitted changes: stop, ask to commit
+   `aaxis-oro task base <branch>`, and continue. `BASE=$(git merge-base "$(aaxis-oro task base)" HEAD)`, `HEAD=$(git rev-parse HEAD)`. Uncommitted changes outside `.oro-ai/`: stop, ask to commit
    first (the verdict covers commits only). File list: `git diff --name-only $BASE..$HEAD`. No code change (only `.oro-ai/`,
    docs): write `Verdict: skipped - <reason>` plus `Range: $BASE..$HEAD`, stop. `aaxis-oro task init $KEY` when the task dir is missing.
    Already covered: when `aaxis-oro task check $KEY` (`review_state`) reports an approved or skipped review that covers

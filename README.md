@@ -217,7 +217,8 @@ exists) on a branch whose name holds a ticket key (`[A-Z][A-Z0-9]+-<n>`); elsewh
 - Big task: a plan with 8 or more tasks (`task.BIG_TASKS`). Before the first code change the agent asks the person, with
   two choices and no default: build with task subagents, or without; the person may choose either at any size. The ticket
   reminder and the `plan.md` stub carry this, so no `setup sync` is needed. `aaxis-oro task build start --mode
-  subagents|single --tasks <n>` records the answer in `.oro-ai/task/<KEY>/build.json`; for `subagents` it prints the flow
+  subagents|single --tasks <n>` records the answer in `.oro-ai/task/<KEY>/build.json` (run again to switch mode or reopen
+  an ended build; the event carries the last mode and is sent once); for `subagents` it prints the flow
   to follow (`solutions/references/task-subagents.md`). `aaxis-oro task build end --blocked <n>` closes it once, only
   after an approved or skipped review; `task check` reminds. Session start (compaction included) points back to an open build.
 - `aaxis-oro task phase <KEY> <name> start|end [--note T]` appends timing events to `.oro-ai/task/<KEY>/timing.jsonl`; `task timing <KEY>` prints per-phase durations and the total (both never fail the caller).

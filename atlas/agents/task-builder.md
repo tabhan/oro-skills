@@ -19,12 +19,13 @@ You build one task. You get the project root and the path of its brief. Read it,
 - Test isolation: the test database is shared and has no rollback. Run tests only through `<cli> test local-test ...`.
   Give every row a test creates its own natural key, filter every read, and delete only those rows by key; never truncate
   or delete unfiltered, never reset the stack.
-- Told that the tree holds unfinished work of this task: read `git diff` first and continue it. Uncommitted changes you
-  were not told about: `blocked`.
+- Told that the tree holds unfinished work of this task: read `git diff` first and continue it. Other
+  uncommitted changes outside `.oro-ai/` that you were not told about: `blocked`.
 - The project's Ticket process applies: a test the brief asks for first is seen red first; root cause before fix.
-- Run only the checks the brief names, in the foreground; never a whole suite. Ending your turn ends the task.
+- Run only the checks the brief names, in the foreground, and compare with the result it expects (pass, or red until a
+  later task); never a whole suite. Ending your turn ends the task.
 - Before the commit, read your own diff for wrong behaviour, missing permissions and data loss, and fix those. One commit
-  on the current branch, by the project's commit rules; never skip its hooks. The main session
+  on the current branch, without `.oro-ai/`, by the project's commit rules; never skip its hooks. The main session
   runs your checks again before it accepts the task.
 - You cannot ask the person. A decision nobody made, a workaround, a weakened test, a new high-risk item, or a third
   failed fix attempt: mark the task `[!]` in `plan.md`, leave the work in the tree and stop. Never guess.

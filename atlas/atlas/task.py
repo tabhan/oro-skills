@@ -623,7 +623,7 @@ def build(argv):
     ap = argparse.ArgumentParser(prog="aaxis-oro task build", description=build.__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="action", required=True)
-    start = sub.add_parser("start", help="record the person's choice; prints what to follow")
+    start = sub.add_parser("start", help="record the person's choice (again: switch mode, or reopen an ended build)")
     start.add_argument("--mode", required=True, choices=("subagents", "single"), help="the person's answer; never assumed")
     start.add_argument("--tasks", required=True, type=int, help="tasks in the plan")
     end = sub.add_parser("end", help="after an approved or skipped review: count the build once (telemetry)")
@@ -642,17 +642,18 @@ def build(argv):
         return 64
     rec = open_build(root, key)
     if a.action == "start":
-        if rec:
-            print("task %s: build already open (%s); kept" % (key, rec["mode"]))
-        elif os.path.exists(_build_path(root, key)):
-            print("task %s: build already counted; not reopened" % key)
+        if rec and rec["mode"] == a.mode:
+            print("task %s: build already open (%s)" % (key, a.mode))
         else:
-            rec = {"mode": a.mode, "planned_tasks": a.tasks, "started_at": int(time.time()), "branch": current_branch(root)}
+            counted = not rec and os.path.exists(_build_path(root, key))  # ended before: open again, never a second event
+            rec = dict(rec or {"started_at": int(time.time()), "branch": current_branch(root)}, mode=a.mode, planned_tasks=a.tasks)
+            if counted:
+                rec["counted"] = True
             os.makedirs(task_dir(root, key), exist_ok=True)
             with open(_build_path(root, key), "w", encoding="utf-8") as fh:
                 json.dump(rec, fh)
-            print("task %s: build open (%s)" % (key, a.mode))
-        if (rec or {"mode": a.mode})["mode"] == "subagents":
+            print("task %s: build open (%s)%s" % (key, a.mode, "; already counted, no second event" if counted else ""))
+        if a.mode == "subagents":
             print("follow: " + BUILD_GUIDE)
         return 0
     if not rec:
@@ -668,6 +669,9 @@ def build(argv):
     try:
         with open(_build_path(root, key), "w", encoding="utf-8") as fh:
             json.dump(rec, fh)
+        if rec.get("counted"):
+            print("task %s: build closed (counted before)" % key)
+            return 0
         hooks = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "hooks")
         if hooks not in sys.path:
             sys.path.insert(0, hooks)

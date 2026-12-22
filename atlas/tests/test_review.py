@@ -417,15 +417,23 @@ class BigTaskBuildTest(TicketBranchBase):
         self.assertEqual(code, 0)
         guide = out.split("follow: ")[1].strip()
         self.assertTrue(os.path.isfile(guide), guide)
-        self.assertIn("kept", self.build("start", "--mode", "single", "--tasks", "3")[1])
+        self.assertIn("already open", self.build("start", "--mode", "subagents", "--tasks", "9")[1])
+        self.assertIn("open (single)", self.build("start", "--mode", "single", "--tasks", "9")[1])  # the person changed their mind
+        self.build("start", "--mode", "subagents", "--tasks", "9")
         self.assertEqual(self.build("end", "--blocked", "1")[0], 1)  # not reviewed yet
         self.assertEqual(self.jobs, [])
         self.review("Verdict: approved\nRange: %s..%s\nRound: 2\n" % (self.sha("HEAD~1"), self.sha()))
         self.assertIn("task build end", self.task_check().stdout)
         self.assertEqual(self.build("end", "--blocked", "1")[0], 0)
         self.assertIn("no open build", self.build("end", "--blocked", "1")[1])
-        self.assertIn("not reopened", self.build("start", "--mode", "single", "--tasks", "9")[1])
         self.assertNotIn("task build end", self.task_check().stdout)
+        from atlas import task
+        self.assertIsNone(task.build_notice(self.root, "BUC-9"))
+        self.assertIn("no second event", self.build("start", "--mode", "subagents", "--tasks", "2")[1])
+        self.assertIn("mode subagents", task.build_notice(self.root, "BUC-9"))  # resume protection is back
+        self.build("start", "--mode", "single", "--tasks", "2")  # a switch keeps the counted mark
+        self.assertIn("counted before", self.build("end", "--blocked", "0")[1])
+        self.assertIsNone(task.build_notice(self.root, "BUC-9"))
         self.assertEqual([j["data"] for j in self.jobs],
                          [{"mode": "subagents", "planned_tasks": 9, "blocked": 1, "review_rounds": 2}])
 

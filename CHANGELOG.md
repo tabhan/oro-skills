@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.36.1
+
+- Fix (task subagents): a check the plan leaves red until a later task no longer blocks acceptance; a blocked task is
+  re-dispatched, also after a resume, with its unfinished work named; the task's start commit is kept in `plan.md`.
+- `aaxis-oro task build start` again switches the mode of an open build, or reopens an ended one without a second event.
+
 ## 0.36.0
 
 - A plan with 8 or more tasks: the agent asks whether to build it with task subagents or without; no default. With them,
