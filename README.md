@@ -101,7 +101,8 @@ printed. The human-only `ORO_ATLAS_ENFORCE=0` turns a deny into a warning.
 - Remove: `aaxis-oro setup hooks --uninstall` (stays removed until `setup hooks` or `setup sync`; hand-added lines are
   reported, delete them yourself). `AAXIS_ORO_NO_AUTO_HOOKS=1` turns the automatic install off.
 - Claude cannot skip them: its Bash hook denies `--no-verify`, `git commit -n` and changing `core.hooksPath` in an Oro
-  project. Session start notes a hook it cannot install, and `setup status` has a `review-hooks` row.
+  project. It asks before a `git merge` of a non-base branch (not `develop`/`main`/`master`): a review reads only the
+  commits made on the current branch, so merged commits are not covered. Session start notes a hook it cannot install, and `setup status` has a `review-hooks` row.
 
 ## Git pre-commit hook (static checks)
 
@@ -182,7 +183,7 @@ exists) on a branch whose name holds a ticket key (`[A-Z][A-Z0-9]+-<n>`); elsewh
   `Round: <n>`). Only functional, security and data problems block; at most two rounds (the second re-reviews the delta),
   then the person decides. An approved or skipped review covers HEAD when its head is HEAD, or an ancestor (a rebase is
   stale) whose branch-own commits since touch nothing high-risk (`task.review_risk`: migrations, permissions/ACL/security,
-  workflow definitions, interceptors, `config/`, `composer.json`/`composer.lock`, added risk constructs; any size) and change at most
+  workflow definitions, interceptors, `composer.json`/`composer.lock`, added risk constructs; any size) and change at most
   `task.SMALL_DELTA_LINES` (20) production lines (`is_prod`; tests, translations, `.oro-ai/` do not count). Only the branch's own commits are read (`git log
   --first-parent --no-merges`), so merging develop is ignored. Once
   the branch has committed code, `task check` fails without a covering approved/skipped review and

@@ -585,8 +585,9 @@ class SupplementaryReviewTest(TicketBranchBase):
     def test_small_high_risk_change_after_review_is_stale(self):
         from atlas import task
         cases = (("config/packages/security.yaml", "security: {}\n"),
-                 ("config/packages/test/framework.yaml", "framework: {}\n"),
-                 ("src/Foo/Resources/config/services.yml", "services: {}\n"),
+                 ("src/Foo/Resources/config/oro/acls.yml", "acls: {}\n"),
+                 ("src/Foo/Resources/config/oro/workflows.yml", "workflows: {}\n"),
+                 ("src/Foo/Resources/config/services.yml", "services: {a: {decorates: b}}\n"),
                  ("src/Foo/Migrations/Schema/v1_1/Drop.php", "<?php\n$schema->dropTable('t');\n"),
                  ("composer.json", '{"require": {"a/b": "*"}}\n'),
                  ("composer.lock", '{"packages": [{"name": "oro/platform", "version": "7.0.0"}]}\n'),
@@ -612,6 +613,8 @@ class SupplementaryReviewTest(TicketBranchBase):
         self.commit_text("src/Foo/Tests/Unit/AclTest.php", "<?php // permission\n")
         self.commit_text("docs/security.md", "permission\n")
         self.commit_text("src/Foo/Plain.php", "<?php\n$a = 1;\n")
+        self.commit_text("config/packages/framework.yaml", "framework: {}\n")
+        self.commit_text("src/Foo/Resources/config/services.yml", "services: {}\n")
         self.assertEqual(task.review_state(self.root, "BUC-9")[0], "approved")
         self.commit_text("src/Foo/C.php", "<?php\nclass C {}\n")
         self.assertEqual(task.review_state(self.root, "BUC-9")[0], "stale")
@@ -635,16 +638,16 @@ class SupplementaryReviewTest(TicketBranchBase):
 
     def test_base_merge_bringing_high_risk_files_is_free_but_resolving_them_is_not(self):
         from atlas import task
-        self.commit_text("config/a.yaml", "a: 0\n")
+        self.commit_text("src/Foo/Acl/a.yaml", "a: 0\n")
         self.git("checkout", "-qb", "develop-side")
         self.commit_text("composer.json", "{}\n")
-        self.commit_text("config/a.yaml", "a: 1\n")
+        self.commit_text("src/Foo/Acl/a.yaml", "a: 1\n")
         self.git("checkout", "-q", "feature/BUC-9")
-        self.commit_text("config/a.yaml", "a: 2\n")
+        self.commit_text("src/Foo/Acl/a.yaml", "a: 2\n")
         self.approve_head()
         approved = self.sha()
         subprocess.run(["git", "-C", self.root, "merge", "--no-ff", "-m", "m", "develop-side"], capture_output=True)
-        self.commit_text("config/a.yaml", "a: 3\n")  # concludes the merge with a hand-written resolution
+        self.commit_text("src/Foo/Acl/a.yaml", "a: 3\n")  # concludes the merge with a hand-written resolution
         self.assertEqual(task.review_state(self.root, "BUC-9")[0], "stale")
         self.git("reset", "-q", "--hard", approved)
         subprocess.run(["git", "-C", self.root, "merge", "--no-ff", "-X", "ours", "-m", "m", "develop-side"],

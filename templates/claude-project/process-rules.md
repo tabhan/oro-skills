@@ -22,7 +22,7 @@ documents, phase lists and approvals, never the steps below. Rationale and detai
    `.oro-ai/task/<TICKET>/review.md` (`Verdict:`, `Range: <base>..<head>`); the `git push` hook and `aaxis-oro task
    check` fail until an approved verdict covers HEAD. It keeps covering HEAD while the branch's own commits since change
    at most 20 production lines and nothing high-risk (migrations, permissions/ACL/security, workflows, interceptors,
-   `config/`, `composer.json`/`composer.lock`, risk constructs); base merges, tests, translations, `.oro-ai/` do not
+   `composer.json`/`composer.lock`, risk constructs); merges, tests, translations, `.oro-ai/` do not
    count. Otherwise a single-reviewer delta review of `<reviewed head>..HEAD`. Only functional, security and data
    problems block; after two rounds without approval, stop and ask. The Stop hook warns (never blocks) once the code is
    committed and the tree is clean, until reviewed or findings are fixed and re-reviewed. A trivial change records

@@ -171,7 +171,28 @@ def _config(args):
     return "git config core.hooksPath" if writes else None
 
 
-def _git(args, dirs):
+MERGE_VALUE_OPTS = ("--message", "--file", "--strategy", "--strategy-option", "--into-name", "--cleanup")
+
+
+def _merge_refs(args):
+    """The commits a `git merge` names; None for --abort/--continue/--quit, [] when it names none (the upstream)."""
+    refs, i = [], 0
+    while i < len(args):
+        a = args[i]
+        if a in ("--abort", "--continue", "--quit"):
+            return None
+        if a in MERGE_VALUE_OPTS:
+            i += 1
+        elif a.startswith("-") and not a.startswith("--"):
+            k = next((k for k, flag in enumerate(a[1:], 1) if flag in "mFsXS"), None)
+            i += 1 if k == len(a) - 1 and a[k] != "S" else 0
+        elif not a.startswith("--") and not a.isdigit():  # a lone digit is the fd of `2>&1`
+            refs.append(a)
+        i += 1
+    return refs
+
+
+def _git(args, dirs, merges):
     i = 0
     while i < len(args) and args[i].startswith("-"):
         opt, _, attached = args[i].partition("=")
@@ -185,6 +206,9 @@ def _git(args, dirs):
             dirs.append(value)
         i += 1
     sub, rest = (args[i], args[i + 1:]) if i < len(args) else (None, [])
+    refs = _merge_refs(rest) if sub == "merge" else None
+    if refs is not None:
+        merges.append((list(dirs), refs))
     if sub == "commit":
         return _commit(rest)
     if sub in ("push", "merge") and any(_no_verify(a) for a in rest):
@@ -194,9 +218,13 @@ def _git(args, dirs):
     return None
 
 
-def find(cmd, depth=0):
-    """(what was found or None, directories the command names with cd or git -C)."""
+def find(cmd, depth=0, merges=None):
+    """(what was found or None, directories the command names with cd or git -C).
+
+    Pass a list as `merges` to also collect (directories in effect, refs) of each `git merge` that starts a merge.
+    """
     dirs, found = [], None
+    merges = [] if merges is None else merges
     text = code_only(cmd.replace("\\\n", ""))
     try:
         commands = simple_commands(text)
@@ -214,7 +242,7 @@ def find(cmd, depth=0):
         if "hookspath" in cmd.lower() and _writes_config(program, args, targets):
             found = found or "writing core.hooksPath into a git config file"
         if program == "git":
-            found = found or _git(args, dirs)
+            found = found or _git(args, dirs, merges)
         elif program == "cd" and args:
             dirs.append(args[-1])
         elif program == "eval":
@@ -223,6 +251,8 @@ def find(cmd, depth=0):
             flag = next((k for k, a in enumerate(args) if re.match(r"^-[a-z]*c[a-z]*$", a)), None)
             nested += args[flag + 1:flag + 2] if flag is not None else []
         for inner_cmd in nested if depth < 3 else ():
-            inner, more = find(inner_cmd, depth + 1)
+            nested_merges = []
+            inner, more = find(inner_cmd, depth + 1, nested_merges)
+            merges += [(dirs + d, refs) for d, refs in nested_merges]
             found, dirs = found or inner, dirs + more
     return found, dirs

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """PreToolUse hook for Bash: what git hooks cannot do. Claude must not set the human-only ORO_ATLAS_ENFORCE switch,
-skip the git review hooks or change core.hooksPath. The review checks themselves run in the project's git hooks."""
+skip the git review hooks or change core.hooksPath. It asks before merging a non-base branch, whose commits the
+current branch's review does not cover. The review checks themselves run in the project's git hooks."""
 import json
 import os
 import re
@@ -49,6 +50,33 @@ def bypass_deny(payload, cmd):
     return {"hookSpecificOutput": hso}, "deny-no-verify"
 
 
+def is_base(ref):
+    """True for a base branch (task.BASES), however the ref is spelled."""
+    from atlas import task
+    for prefix in ("refs/heads/", "refs/remotes/"):
+        ref = ref[len(prefix):] if ref.startswith(prefix) else ref
+    return ref in task.BASES
+
+
+def merge_ask(payload, cmd):
+    """(output, verdict) asking before a `git merge` of a non-base branch inside an Oro project."""
+    from atlas import task
+    merges = []
+    _gitbypass.find(cmd, merges=merges)
+    for dirs, refs in merges:
+        where = os.path.join(payload.get("cwd") or os.getcwd(), *map(os.path.expanduser, dirs))
+        if not c.project_root(where):
+            continue
+        refs = refs or [task.git(where, "rev-parse", "--abbrev-ref", "@{upstream}") or ""]
+        other = [r for r in refs if r and not is_base(r)]
+        if other:
+            reason = ("git merge %s: the merged commits are not covered by this branch's review, which reads only the "
+                      "commits made on the current branch. Merge it only if it was reviewed on its own." % " ".join(other))
+            return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask",
+                                           "permissionDecisionReason": reason}}, "ask-merge"
+    return None, "skip"
+
+
 def decide(payload):
     cmd = (payload.get("tool_input") or {}).get("command", "")
     out, verdict = None, "skip"
@@ -58,6 +86,8 @@ def decide(payload):
         verdict = "deny-override-set"
     elif payload.get("tool_name") == "Bash":
         out, verdict = bypass_deny(payload, cmd)
+        if not out:
+            out, verdict = merge_ask(payload, cmd)
     return out, verdict
 
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.32.0
+
+- Cheaper review: a change under `config/` no longer expires a verdict by itself (security, ACL, workflow files and added risk constructs still do; the 20-line limit still applies).
+- A review covers only the commits made on the current branch, so merges stay free. Claude's Bash hook now asks before a `git merge` of a non-base branch, whose commits are not covered.
+- Run `aaxis-oro setup sync` to update the process-rules block.
+
 ## 0.31.0
 
 - Fix: a verdict stayed valid after high-risk changes (security config, a dropping migration, a `composer.json` dependency), and `Verdict: skipped` covered any later change. Now any change after the review to migrations, permissions/ACL/security, workflow definitions, interceptors, `config/`, `composer.json`/`composer.lock` or an added risk construct makes it stale at any size; other changes stay free up to 20 production lines, merges from the base stay free.

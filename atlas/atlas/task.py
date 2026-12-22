@@ -48,7 +48,7 @@ SMALL_FILES = 3
 RISK_PATH = re.compile(r"/Migrations/|acl|security|workflows?\.ya?ml|/workflows/|Interceptor", re.I)
 RISK_CONTENT = re.compile(r"^\+.*(?:decorates:|aaxis_aspect\.interceptor|acl_resource|permission)", re.M)
 # High-risk since a review, whatever the size: RISK_PATH/RISK_CONTENT above plus these (wider than the SMALL gate's lists).
-STALE_PATH = re.compile(r"(?:^|/)config/|(?:^|/)composer\.(?:json|lock)$|(?i:permission)")
+STALE_PATH = re.compile(r"(?:^|/)composer\.(?:json|lock)$|(?i:permission)")
 # ACL attributes/annotations and permission checks: removing one is as risky as adding it.
 STALE_ACL = re.compile(r"#\[Acl|@Acl|isGranted|is_granted")
 STALE_EXEMPT = re.compile(r"^\.oro-ai/|\.md$|(?:^|/)(?:Tests|tests)/|/translations/")

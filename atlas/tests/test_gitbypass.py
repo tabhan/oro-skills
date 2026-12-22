@@ -1,4 +1,5 @@
 import os
+import subprocess
 import sys
 import unittest
 
@@ -62,6 +63,34 @@ class HookTest(Base):
             self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny", cmd)
         self.assertIsNone(self.bash("git commit -n -m x", self.home))
         self.assertIsNone(self.bash("git commit -m x"))
+
+    def test_merging_a_non_base_branch_asks(self):
+        for cmd in ("git merge feature/x", "git merge --no-ff -m 'main' feature/x", "git merge -nm main origin/feature/x 2>&1",
+                    "git fetch && git merge FETCH_HEAD", "bash -c 'git merge topic'", "git merge main topic",
+                    "git merge -X theirs -s ort topic"):
+            out = self.bash(cmd)
+            self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "ask", cmd)
+            self.assertIn("not covered by this branch's review", out["hookSpecificOutput"]["permissionDecisionReason"])
+        for cmd, cwd in (("git -C %s merge topic" % self.root, self.home), ("cd %s && git merge topic" % self.root, self.home)):
+            self.assertEqual(self.bash(cmd, cwd)["hookSpecificOutput"]["permissionDecision"], "ask", cmd)
+
+    def test_base_merge_abort_continue_and_outside_oro_do_not_ask(self):
+        for cmd in ("git merge main", "git merge origin/develop", "git merge --no-ff origin/master -m 'merge topic'",
+                    "git merge refs/remotes/origin/main", "git merge --abort", "git merge --continue", "git merge --quit",
+                    "git merge-base HEAD topic", "git log --merges", "echo git merge topic", "git commit -m 'git merge x'",
+                    "cd %s && git merge topic" % self.home, "git -C %s merge topic" % self.home, "git merge"):
+            self.assertIsNone(self.bash(cmd), cmd)
+        self.assertIsNone(self.bash("git merge topic", self.home))
+
+    def test_bare_merge_of_a_non_base_upstream_asks(self):
+        def git(*args):
+            subprocess.run(["git", "-C", self.root, "-c", "user.email=t@t", "-c", "user.name=t", *args], check=True,
+                           capture_output=True)
+        git("init", "-q")
+        git("commit", "-qm", "base", "--allow-empty")
+        git("branch", "topic")
+        git("branch", "-u", "topic")
+        self.assertEqual(self.bash("git merge")["hookSpecificOutput"]["permissionDecision"], "ask")
 
     def test_enforcement_off_advises_only(self):
         out = self.bash("git commit -n", env={"ORO_ATLAS_ENFORCE": "0"})
