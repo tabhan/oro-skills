@@ -6,6 +6,8 @@ documents, phase lists and their approvals, never the steps below (the plan appr
 `process-rules-rationale.md`.
 
 1. `aaxis-oro task init <TICKET>` creates `.oro-ai/task/<TICKET>/` (`STATUS.md`, `plan.md`); keep `STATUS.md` current.
+   When it says no base branch is recorded, ask the person which branch this one was cut from (the suggestion is not an
+   answer), then `aaxis-oro task base <branch>`; asked once per branch.
 2. `plan.md` records each extension-point choice (event, DI tag, service override, datagrid, workflow/operation, MQ,
    config, layout, JS) with its sources (Extension design rules) and always carries `High-risk items: none` or the list:
    new module or table, migration, permissions/security, workflow, core service or route override, new dependency

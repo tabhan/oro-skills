@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """PreToolUse hook for Bash: what git hooks cannot do. Claude must not set the human-only ORO_ATLAS_ENFORCE switch,
-skip the git review hooks or change core.hooksPath. It asks before merging a non-base branch, whose commits the
-current branch's review does not cover. The review checks themselves run in the project's git hooks."""
+skip the git review hooks or change core.hooksPath. It asks before merging anything but the branch's recorded base:
+the current branch's review does not cover those commits. The review checks themselves run in the project's git hooks."""
 import json
 import os
 import re
@@ -50,16 +50,8 @@ def bypass_deny(payload, cmd):
     return {"hookSpecificOutput": hso}, "deny-no-verify"
 
 
-def is_base(ref):
-    """True for a base branch (task.BASES), however the ref is spelled."""
-    from atlas import task
-    for prefix in ("refs/heads/", "refs/remotes/"):
-        ref = ref[len(prefix):] if ref.startswith(prefix) else ref
-    return ref in task.BASES
-
-
 def merge_ask(payload, cmd):
-    """(output, verdict) asking before a `git merge` of a non-base branch inside an Oro project."""
+    """(output, verdict) asking before a `git merge` of anything but the recorded base inside an Oro project."""
     from atlas import task
     merges = []
     _gitbypass.find(cmd, merges=merges)
@@ -68,10 +60,16 @@ def merge_ask(payload, cmd):
         if not c.project_root(where):
             continue
         refs = refs or [task.git(where, "rev-parse", "--abbrev-ref", "@{upstream}") or ""]
-        other = [r for r in refs if r and not is_base(r)]
+        base, branch = task.base_names(where), task.current_branch(where)
+        # Off a ticket branch there is no review to cover: updating from the branch's own remote copy is not asked.
+        if not task.branch_key(where):
+            base.add("origin/%s" % branch)
+        other = [r for r in refs if r and task.short_ref(r) not in base]
         if other:
             reason = ("git merge %s: the merged commits are not covered by this branch's review, which reads only the "
                       "commits made on the current branch. Merge it only if it was reviewed on its own." % " ".join(other))
+            if not task.recorded_base(where):
+                reason += " Merging the base branch is fine, but none is recorded: %s." % task.base_ask(where)
             return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask",
                                            "permissionDecisionReason": reason}}, "ask-merge"
     return None, "skip"

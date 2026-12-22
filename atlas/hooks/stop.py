@@ -45,6 +45,8 @@ def review_gate(payload):
     elif task.review_state(root, key)[0] == "changes-requested":
         reason = ("review-ticket-stop: .oro-ai/task/%s/review.md is changes-requested: %s."
                   % (key, task.next_step(root, key)))
+    elif task.branch_diff(root, "--name-only")[1]:
+        reason = "review-ticket-stop: %s." % problem
     else:
         reason = ("review-ticket-stop: coding on %s looks finished (committed code, clean tree) but %s. Run "
                   "/aaxis-oro:review now, or for a trivial change record 'Verdict: skipped - <reason>' and "

@@ -74,13 +74,33 @@ class HookTest(Base):
         for cmd, cwd in (("git -C %s merge topic" % self.root, self.home), ("cd %s && git merge topic" % self.root, self.home)):
             self.assertEqual(self.bash(cmd, cwd)["hookSpecificOutput"]["permissionDecision"], "ask", cmd)
 
-    def test_base_merge_abort_continue_and_outside_oro_do_not_ask(self):
-        for cmd in ("git merge main", "git merge origin/develop", "git merge --no-ff origin/master -m 'merge topic'",
-                    "git merge refs/remotes/origin/main", "git merge --abort", "git merge --continue", "git merge --quit",
-                    "git merge-base HEAD topic", "git log --merges", "echo git merge topic", "git commit -m 'git merge x'",
-                    "cd %s && git merge topic" % self.home, "git -C %s merge topic" % self.home, "git merge"):
+    def repo(self, base="release/6.1"):
+        def git(*args):
+            subprocess.run(["git", "-C", self.root, "-c", "user.email=t@t", "-c", "user.name=t", *args], check=True,
+                           capture_output=True)
+        git("init", "-q")
+        git("commit", "-qm", "base", "--allow-empty")
+        git("branch", "release/6.1")
+        git("checkout", "-qb", "feature/BUC-1")
+        if base:
+            git("config", "branch.feature/BUC-1.aaxisBase", base)
+
+    def test_recorded_base_merge_abort_continue_and_outside_oro_do_not_ask(self):
+        self.repo()
+        for cmd in ("git merge release/6.1", "git merge origin/release/6.1", "git merge refs/remotes/origin/release/6.1",
+                    "git merge --abort", "git merge --continue", "git merge --quit", "git merge-base HEAD topic",
+                    "git log --merges", "echo git merge topic", "git commit -m 'git merge x'",
+                    "cd %s && git merge topic" % self.home, "git -C %s merge topic" % self.home):
             self.assertIsNone(self.bash(cmd), cmd)
         self.assertIsNone(self.bash("git merge topic", self.home))
+        for cmd in ("git merge main", "git merge origin/develop"):  # not this branch's base
+            self.assertEqual(self.bash(cmd)["hookSpecificOutput"]["permissionDecision"], "ask", cmd)
+
+    def test_without_a_record_every_merge_asks_and_says_how_to_record(self):
+        self.repo(base=None)
+        out = self.bash("git merge main")["hookSpecificOutput"]
+        self.assertEqual(out["permissionDecision"], "ask")
+        self.assertIn("aaxis-oro task base <branch>", out["permissionDecisionReason"])
 
     def test_bare_merge_of_a_non_base_upstream_asks(self):
         def git(*args):

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.34.0
+
+- The base branch is asked, never guessed: `aaxis-oro task base <branch>` records it per branch; `task init` and
+  `/aaxis-oro:review` have the agent ask. Branches in flight are asked the first time they need it.
+- A branch with no recorded base, or whose recorded base is gone, is no longer read as "no changes": `task check`
+  fails, the push gate requires a covering review, and the message says what to run.
+- The merge reminder is silent only for the recorded base (before: any `develop`/`main`/`master`).
+- `setup sync` is optional; it only refreshes the rule block's wording.
+
 ## 0.33.2
 
 - A plan with any high-risk item needs the person's approval, even when the change is SMALL.

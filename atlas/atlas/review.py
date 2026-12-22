@@ -204,8 +204,10 @@ def check_ticket(root, chs, verdicts):
     key = task.branch_key(root) if task.is_setup(root) else None
     found = []
     if key and verdicts["review-ticket-evidence"] != "skip":
-        paths = task.branch_files(root) + [ch.path for ch in chs]
-        found += [Finding("warn", "review-ticket-evidence", key, line) for line in task.evidence(root, key, paths)]
+        unknown = task.branch_diff(root, "--name-only")[1]
+        paths = (task.branch_files(root) or []) + [ch.path for ch in chs]
+        lines = task.evidence(root, key, paths) + ([unknown] if unknown else [])
+        found += [Finding("warn", "review-ticket-evidence", key, line) for line in lines]
     return found
 
 

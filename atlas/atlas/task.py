@@ -51,6 +51,9 @@ STALE_PATH = re.compile(r"(?:^|/)composer\.(?:json|lock)$|(?i:permission)")
 # ACL attributes/annotations and permission checks: removing one is as risky as adding it.
 STALE_ACL = re.compile(r"#\[Acl|@Acl|isGranted|is_granted")
 STALE_EXEMPT = re.compile(r"^\.oro-ai/|\.md$|(?:^|/)(?:Tests|tests)/|/translations/")
+# The base branch is the person's choice, recorded per branch in `git config branch.<name>.aaxisBase` (shared by all
+# worktrees; git drops or moves it with the branch). BASES only orders the answer SUGGESTED when asking, never used as one.
+BASE_KEY = "branch.%s.aaxisBase"
 BASES = ("origin/develop", "develop", "origin/main", "main", "origin/master", "master")
 STATUS_STUB = "# %s status\n\nOne line per milestone (date, step, result).\n\n- [ ] plan written (plan.md)\n" \
               "- [ ] design-reviewer (High-risk items not none); plan approved by the person (not SMALL, or high-risk)\n- [ ] e2e scenario red (user-visible changes; else n/a)\n- [ ] implementation green\n" \
@@ -218,7 +221,7 @@ def review_state(root, key):
         why = stale_reason(root, m)
         if why:
             if state == "skipped":
-                why += ("; a skipped verdict needs 'Range: <base sha>..<HEAD sha>' (git merge-base <base> HEAD, git "
+                why += ("; a skipped verdict needs 'Range: <base sha>..<HEAD sha>' (git merge-base <aaxis-oro task base> HEAD, git "
                         "rev-parse HEAD), written only while the change is still trivial")
             state, reason = "stale", why
     return state, reason
@@ -263,7 +266,8 @@ def in_progress(root, key, now=None):
 
 def review_problem(root, key):
     """One line when this branch's committed code needs a fresh approved/skipped review.md, else None."""
-    if not any(not TASK_ONLY.match(f) for f in branch_files(root)):
+    unknown = branch_diff(root, "--name-only")[1]
+    if only_task_files(branch_files(root)):
         return None
     state, reason = review_state(root, key)
     if state == "in-progress":
@@ -272,26 +276,111 @@ def review_problem(root, key):
     if state in ("approved", "skipped"):
         return None
     todo = next_step(root, key) if state == "changes-requested" else "run /aaxis-oro:review"
+    if unknown:
+        todo = "%s; then %s" % (unknown, todo)
     return ("review: %s%s (%s; .oro-ai/task/%s/review.md needs 'Verdict: approved', or 'Verdict: skipped - <reason>' "
             "for a trivial change, each with a 'Range: <base>..<head>' covering HEAD)"
             % (state, ": " + reason if reason else "", todo, key))
 
 
+def current_branch(root):
+    """The checked-out branch; None on a detached HEAD."""
+    return git(root, "symbolic-ref", "--short", "-q", "HEAD")
+
+
+def commit_of(root, ref):
+    return git(root, "rev-parse", "--verify", "-q", ref + "^{commit}")
+
+
+def recorded_base(root):
+    branch = current_branch(root)
+    return git(root, "config", "--get", BASE_KEY % branch) if branch else None
+
+
+def base_guess(root):
+    """The base to SUGGEST when asking the person; None when there is nothing to suggest."""
+    branch = current_branch(root)
+    return next((b for b in BASES if b not in (branch, "origin/%s" % branch) and commit_of(root, b)), None)
+
+
+def base_ask(root):
+    guess = base_guess(root)
+    return ("ask the person which branch this one was cut from%s, then run: aaxis-oro task base <branch>"
+            % (" (suggest %s)" % guess if guess else ""))
+
+
+def resolve_base(root):
+    """(ref, '') of the branch's recorded base, else (None, why and what to run)."""
+    branch, ref = current_branch(root), recorded_base(root)
+    if not branch:
+        return None, "no base branch: HEAD is detached; check out the branch first"
+    if not ref:
+        return None, "no base branch recorded for %s; %s" % (branch, base_ask(root))
+    if not commit_of(root, ref):
+        return None, ("the recorded base %s of %s does not exist here (deleted or not fetched); fetch it, or %s"
+                      % (ref, branch, base_ask(root)))
+    return ref, ""
+
+
+def set_base(root, ref):
+    """(recorded ref, '') after recording `ref` as the current branch's base, else (None, why). A bare name means
+    origin's copy when there is one (a local copy may lag behind)."""
+    branch = current_branch(root)
+    if not branch:
+        return None, "HEAD is detached; check out the branch first"
+    if not ref.startswith("refs/") and commit_of(root, "refs/remotes/origin/" + ref):
+        ref = "origin/" + ref
+    full = git(root, "rev-parse", "--symbolic-full-name", ref) if commit_of(root, ref) else None
+    if not full or not full.startswith(("refs/heads/", "refs/remotes/")):
+        return None, "%s is not a branch in this repository (fetch it first?)" % ref
+    if full == "refs/heads/" + branch or (full.startswith("refs/remotes/") and full.split("/", 3)[3] == branch):
+        return None, "%s is %s itself; the base is the branch it was cut from" % (ref, branch)
+    if git(root, "merge-base", ref, "HEAD") is None:
+        return None, "%s has no common history with HEAD (wrong branch, or a shallow clone)" % ref
+    if git(root, "config", BASE_KEY % branch, ref) is None:
+        return None, "git config failed"
+    return ref, ""
+
+
+def base_names(root):
+    """The ref spellings that mean the recorded base (local and remote copy); empty without a record."""
+    ref = recorded_base(root)
+    if not ref:
+        return set()
+    name = short_ref(ref)
+    full = git(root, "rev-parse", "--symbolic-full-name", ref) or ""
+    if full.startswith("refs/remotes/") or name.startswith("origin/"):
+        return {name, name.split("/", 1)[1]}
+    return {name, "origin/" + name}
+
+
+def short_ref(ref):
+    for prefix in ("refs/heads/", "refs/remotes/"):
+        ref = ref[len(prefix):] if ref.startswith(prefix) else ref
+    return ref
+
+
+def branch_diff(root, *opts):
+    """(`git diff <opts> <base>...HEAD`, '') of the committed changes, else (None, why). Never empty for "unknown"."""
+    ref, why = resolve_base(root)
+    if why:
+        return None, why
+    out = git(root, "diff", *opts, "%s...HEAD" % ref)
+    if out is None:
+        return None, ("cannot diff HEAD against the recorded base %s (no common history, or a shallow clone); fetch "
+                      "more history, or %s" % (ref, base_ask(root)))
+    return out, ""
+
+
 def branch_files(root):
-    """Files changed on this branch vs the first base ref that exists (committed part only); [] when none resolves."""
-    for base in BASES:
-        if git(root, "rev-parse", "--verify", "-q", base) is not None:
-            out = git(root, "diff", "--name-only", "%s...HEAD" % base)
-            return [x for x in (out or "").splitlines() if x]
-    return []
+    """Files changed on this branch vs its recorded base (committed part only); None when unknown (see branch_diff)."""
+    out, _ = branch_diff(root, "--name-only")
+    return None if out is None else [x for x in out.splitlines() if x]
 
 
-def branch_added_text(root):
-    """Added lines of the branch's committed diff vs the first base ref that exists ('' when none resolves)."""
-    for base in BASES:
-        if git(root, "rev-parse", "--verify", "-q", base) is not None:
-            return git(root, "diff", "-U0", "%s...HEAD" % base) or ""
-    return ""
+def only_task_files(files):
+    """True when the branch is known to have committed nothing but .oro-ai/ (unknown is never "nothing")."""
+    return files is not None and all(TASK_ONLY.match(f) for f in files)
 
 
 def untracked(root):
@@ -310,6 +399,9 @@ def untracked(root):
 def small_reason(root, paths, added_text=""):
     """'' for a SMALL change, else why not: at most SMALL_FILES files (ignoring `.oro-ai/`), no risk path, no risk construct
     in the added lines (`added_text`, the branch's committed diff, and untracked files, which count as paths and content)."""
+    committed, unknown = branch_diff(root, "-U0")
+    if unknown:
+        return unknown
     up, ut = untracked(root)
     files = sorted({p for p in list(paths) + up if not TASK_ONLY.match(p)})
     if len(files) > SMALL_FILES:
@@ -317,7 +409,7 @@ def small_reason(root, paths, added_text=""):
     hit = [p for p in files if RISK_PATH.search(p)]
     if hit:
         return "risk path: %s" % hit[0]
-    if files and RISK_CONTENT.search(added_text + "\n" + branch_added_text(root) + "\n" + ut):
+    if files and RISK_CONTENT.search(added_text + "\n" + committed + "\n" + ut):
         return "adds a risk construct (decorates:, aspect interceptor, acl_resource, permission)"
     return ""
 
@@ -351,7 +443,7 @@ STUB_PROSE = re.compile(r"^Evidence \(file:line, log, reproduction\).*?A feature
 def root_cause_problem(root, key):
     """A warning when plan.md exists, the branch has committed code and its `## Root cause` section is missing or empty."""
     text = read_text(os.path.join(task_dir(root, key), "plan.md"))
-    if not text or not any(not TASK_ONLY.match(f) for f in branch_files(root)):
+    if not text or only_task_files(branch_files(root)):
         return None
     m = ROOT_CAUSE.search(text)
     nxt = m and NEXT_HEADING.search(text, m.end())
@@ -477,6 +569,23 @@ def design_review(root, argv):
     return 0
 
 
+def base_command(root, ref):
+    """`task base [<branch>]`: record the current branch's base, or show it (exit 1 when there is none to use)."""
+    if ref:
+        recorded, why = set_base(root, ref)
+        if why:
+            sys.stderr.write("aaxis-oro task base: %s\n" % why)
+            return 64
+        print("base of %s: %s (recorded)" % (current_branch(root), recorded))
+        return 0
+    recorded, why = resolve_base(root)
+    if why:
+        sys.stderr.write("aaxis-oro task base: %s\n" % why)
+        return 1
+    print(recorded)
+    return 0
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else list(argv)
     if argv[:1] == ["design-review"]:
@@ -485,8 +594,8 @@ def main(argv=None):
         print("task %s: retired (no architect gate any more); run: aaxis-oro setup sync" % argv[0])
         return 0
     ap = argparse.ArgumentParser(prog="aaxis-oro task", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("action", choices=("init", "check", "small", "phase", "timing", "design-review"))
-    ap.add_argument("key", nargs="?", help="ticket key; default: from the branch name")
+    ap.add_argument("action", choices=("init", "base", "check", "small", "phase", "timing", "design-review"))
+    ap.add_argument("key", nargs="?", help="ticket key; default: from the branch name. base: the branch to record")
     ap.add_argument("rest", nargs="*", help="phase: <name> start|end; timing: none")
     ap.add_argument("--note")
     ap.add_argument("--project")
@@ -509,10 +618,12 @@ def main(argv=None):
         except Exception as exc:
             sys.stderr.write("aaxis-oro task: warning: %s\n" % exc)
         return 0
+    if a.action == "base":
+        return base_command(root, a.key)
     key = a.key or branch_key(root)
     if a.action == "small":
         staged = (git(root, "diff", "--cached", "--name-only") or "").splitlines()
-        why = small_reason(root, branch_files(root) + staged, git(root, "diff", "--cached", "-U0") or "")
+        why = small_reason(root, (branch_files(root) or []) + staged, git(root, "diff", "--cached", "-U0") or "")
         print("not SMALL: " + why if why else "SMALL")
         return 1 if why else 0
     if not key:
@@ -521,11 +632,17 @@ def main(argv=None):
     if a.action == "init":
         made = init(root, key)
         print("task %s: %s" % (key, ("created " + ", ".join(made)) if made else "exists"))
+        why = resolve_base(root)[1]
+        if why:
+            print(why)
         return 0
     staged = (git(root, "diff", "--cached", "--name-only") or "").splitlines()
-    problems = evidence(root, key, branch_files(root) + staged)
+    files, unknown = branch_files(root), branch_diff(root, "--name-only")[1]
+    problems = evidence(root, key, (files or []) + staged)
     rp = review_problem(root, key)
     problems += [rp] if rp else []
+    if unknown and not (rp and unknown in rp):
+        problems.append(unknown)
     warning = root_cause_problem(root, key)
     print("\n".join(problems + ([warning] if warning else []) + ["task %s: %s" % (key, "incomplete" if problems else "ok")]))
     return 1 if problems else 0

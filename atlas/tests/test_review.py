@@ -213,6 +213,7 @@ class TicketProcessTest(ReviewBase):
     def setUp(self):
         super().setUp()
         self.git("checkout", "-qb", "bugfix/BUC-7")
+        self.git("config", "branch.bugfix/BUC-7.aaxisBase", "master")
         self.write(".oro-ai/config.json", "{}\n")
         self.write("src/Foo/Resources/config/services.yml", "services: {}\n")
         self.git("add", "src")
@@ -283,6 +284,7 @@ class TaskSmallTest(ReviewBase):
     def setUp(self):
         super().setUp()
         self.git("checkout", "-qb", "bugfix/BUC-8")
+        self.git("config", "branch.bugfix/BUC-8.aaxisBase", "master")
         self.write(".oro-ai/config.json", "{}\n")
         self.write(".oro-ai/task/BUC-8/STATUS.md", "x\n")
 
@@ -356,6 +358,7 @@ class TicketBranchBase(ReviewBase):
     def setUp(self):
         super().setUp()
         self.git("checkout", "-qb", "feature/BUC-9")
+        self.git("config", "branch.feature/BUC-9.aaxisBase", "master")
         self.write(".oro-ai/config.json", "{}\n")
         self.write(".oro-ai/task/BUC-9/architect-gate.md", "Verdict: skipped - test\n")
         self.write(".oro-ai/task/BUC-9/STATUS.md", "x\n")
@@ -657,6 +660,7 @@ class StopReviewGateTest(TicketBranchBase):
 
     def test_no_committed_code_on_branch_is_noop(self):
         self.git("checkout", "-qb", "feature/BUC-10", "HEAD~1")
+        self.git("config", "branch.feature/BUC-10.aaxisBase", "master")
         self.assertIsNone(self.stop()[1])
 
     def test_changes_requested_asks_for_fixes_and_never_offers_a_skip(self):

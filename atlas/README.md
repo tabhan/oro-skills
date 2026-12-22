@@ -57,7 +57,7 @@ The hooks come from the plugin (`hooks/hooks.json`). Setup removes aaxis-oro atl
   every subagent of an indexed Oro project (Claude Code delivers `additionalContext` from
   `SubagentStart` to the subagent). Silent without an index; never blocks.
 - `pretooluse_edit.py` / `posttooluse_bash.py`: deny unsafe `decorates:` and add context at edit time.
-- `pretooluse_bash.py`: denies skipping the git review hooks; asks before a `git merge` of a non-base branch.
+- `pretooluse_bash.py`: denies skipping the git review hooks; asks before a `git merge` of anything but the branch's recorded base.
 - `sessionstart.py`: the single registered SessionStart hook (matcher `startup|resume|compact`). It runs
   `sessionstart_legacy`, `_migrate`, `_version` only for `startup`/`resume` and `_atlas`, `_notes` for all three, joins their
   outputs and swallows failures; the step modules stay separately runnable.

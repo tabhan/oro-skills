@@ -108,8 +108,8 @@ printed. The human-only `ORO_ATLAS_ENFORCE=0` turns a deny into a warning.
 - Remove: `aaxis-oro setup hooks --uninstall` (stays removed until `setup hooks` or `setup sync`; hand-added lines are
   reported, delete them yourself). `AAXIS_ORO_NO_AUTO_HOOKS=1` turns the automatic install off.
 - Claude cannot skip them: its Bash hook denies `--no-verify`, `git commit -n` and changing `core.hooksPath` in an Oro
-  project. It asks before a `git merge` of a non-base branch (not `develop`/`main`/`master`): a review reads only the
-  commits made on the current branch, so merged commits are not covered. Session start notes a hook it cannot install, and `setup status` has a `review-hooks` row.
+  project. It asks before a `git merge` of anything but the branch's recorded base (every merge when none is
+  recorded): a review reads only the commits made on the current branch, so merged commits are not covered. Session start notes a hook it cannot install, and `setup status` has a `review-hooks` row.
 
 ## Git pre-commit hook (static checks)
 
@@ -172,6 +172,12 @@ exists) on a branch whose name holds a ticket key (`[A-Z][A-Z0-9]+-<n>`); elsewh
   `aaxis-oro task check [KEY]` lists missing evidence (exit 1). KEY defaults to the branch's key. Once the branch has
   committed code, a `plan.md` whose `## Root cause` section is missing or empty (the stub's guidance prose alone counts
   as empty) prints a warning without changing the exit code; features write `n/a - feature`.
+- Base branch: the person's choice, never guessed. `aaxis-oro task base <branch>` records it for the current branch
+  (`git config branch.<name>.aaxisBase`, shared by worktrees; a bare name means `origin/<name>` when it exists);
+  `aaxis-oro task base` prints it (exit 1 with what to run when there is none). `task init` tells the agent to ask.
+  Without a record, or when the recorded branch is gone, the branch's changes are unknown, never "none": `task check`
+  fails, `task small` says not SMALL, the commit hook warns, and the push and Stop gates require a covering review.
+  Branches already in flight are asked the first time; no `setup sync` needed.
 - Plan approval: `plan.md` carries `High-risk items: none` or the list; a listed item gets one advisory
   `design-reviewer` pass, and the person approves the plan before implementation when the change is not SMALL (`task small`) or an item is listed. No hook enforces it and there is no
   verdict file; old `architect-gate.md` files are ignored, and `task gate-diff`/`gate-record` only say they are retired.
@@ -180,7 +186,7 @@ exists) on a branch whose name holds a ticket key (`[A-Z][A-Z0-9]+-<n>`); elsewh
 - `aaxis-oro task design-review --high-risk <list> --findings <n> --adopted <n>` counts one design review (telemetry).
 - `aaxis-oro task phase <KEY> <name> start|end [--note T]` appends timing events to `.oro-ai/task/<KEY>/timing.jsonl`; `task timing <KEY>` prints per-phase durations and the total (both never fail the caller).
 - `review check --staged` (and so the git `pre-commit` hook): `review-ticket-evidence` warns when `STATUS.md` is missing, or production `src/` code changed on the branch
-  (vs the first of `origin/develop`, `develop`, `origin/main`, `main`, ...) touches user-visible behaviour
+  (vs the recorded base) touches user-visible behaviour
   (`task.is_user_visible`: Twig/JS/TS/SCSS/CSS, `Controller/`, `Resources/views|public|translations`, datagrid/layout/
   routing/api/workflow/action/operation/navigation/system_configuration/email yml; never `Tests/`) with no
   `*.feature`/`*.steps.ts`.
