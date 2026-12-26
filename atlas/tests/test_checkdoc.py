@@ -15,7 +15,12 @@ GOOD = """# Plan
 
 - ADR-1: queue only
 - prices - never edit
-| REVIEW-like | |
+  - a detail under it
+    continued here
+
+| ID | What it means here |
+|----|--------------------|
+| ADR-1 | queue |
 
 ## Tasks
 """
@@ -47,9 +52,13 @@ class CheckDocTest(unittest.TestCase):
         return checkdoc.faults(self.root, write(self.root, "plan.md", text))
 
     def test_cited_records_and_files_that_exist_pass(self):
-        text = GOOD.replace("| REVIEW-like | |\n", "") + "- T1: reuses `src/Foo/Bar.php:2`; new: `code Qux` found nothing\n"
+        text = GOOD + "- T1: reuses `src/Foo/Bar.php:2`; new: `code Qux` found nothing\n"
         self.assertEqual(self.faults(text), [])
         self.assertEqual(self.faults("## Binding records\n\nread 3, none applies\n"), [])
+
+    def test_an_open_record_may_be_cited(self):
+        write(self.root, ".oro-ai/notes/engine.md", "---\ntitle: E\nkind: decision\nsurface: always\nstatus: open\n---\nx\n")
+        self.assertEqual(self.faults("## Binding records\n\n- engine: still undecided, keep it swappable\n"), [])
 
     def test_one_line_per_fault(self):
         self.assertIn("missing section", self.faults("# Plan\n")[0])
@@ -58,7 +67,7 @@ class CheckDocTest(unittest.TestCase):
                             "`src/Foo/Bar.php:9`, see ADR-7\n")
         self.assertEqual([f.split(": ")[0] for f in found],
                          ["ADR-0002", "nosuch", "ADR-0007", "src/Foo/Gone.php:1", "src/Foo/Bar.php:9"])
-        self.assertIn("superseded, not accepted", found[0])
+        self.assertIn("is superseded", found[0])
 
     def test_cli_exit_status(self):
         path = write(self.root, "d.md", "## Binding records\n\n- ADR-1: ok\n")

@@ -15,9 +15,8 @@ ADR_DIRS = ("docs/adr", "docs/adrs", "doc/adr", "docs/architecture/decisions")
 ADR_FILE = re.compile(r"^(?:adr[-_]?)?(\d{1,5})[-_.].*\.md$", re.I)
 STATUS_LINE = re.compile(r"(?im)^[ \t]*(?:[-*][ \t]*)?\**status\**[ \t]*:\**[ \t]*\**([A-Za-z]+)")
 STATUS_SECTION = re.compile(r"(?im)^#{2,3}[ \t]*status[ \t]*$\s*\**([A-Za-z]+)")
-# Statuses a record may be cited with; `open` is listed because it is undecided, but it is not accepted.
-ACCEPTED = ("accepted", "standing")
-LISTED = ACCEPTED + ("open",)
+# What `binds` lists and `check-doc` lets a document cite: decided records and open decisions.
+LISTED = ("accepted", "standing", "open")
 # The plugin's own process text, not the project's coding rules.
 PROCESS_BLOCKS = ("process-rules", "plan-rules")
 RULE_HEADING = re.compile(r"(?i)\b(?:rules?|conventions?)\b")

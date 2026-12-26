@@ -6,8 +6,8 @@ Plans start from what exists and what binds them. `setup sync` is not needed: th
 
 - `atlas binds [module]`: every ADR, project coding rule, decision note and standing gotcha as one line; with a module
   its `BR-n` lines. New `code` shard (`atlas code <term>`): classes and components of `src/`.
-- `atlas check-doc <file>`: a `## Binding records` section, cited record IDs that exist and are accepted, cited
-  `file:line` that exist. `task check` runs it on `plan.md`; an unwritten section only warns.
+- `atlas check-doc <file>`: a `## Binding records` section, cited record IDs that `binds` lists (open decisions
+  included), cited `file:line` that exist. `task check` runs it on `plan.md`; an unwritten section only warns.
 - Plans and reviews require it (rule blocks rev 2): records that apply, per task "reuses `file:line`" or "new:
   `<query>` found nothing"; both reviewers run `binds` and one query per new class. A stale index counts as usable.
 - Fix: the atlas command records its own query, so a quoted path, a variable, a loop or a query without hits opens the

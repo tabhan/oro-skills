@@ -1,6 +1,6 @@
 """`atlas check-doc <file>`: a design or plan names the records that bind it, and what it cites exists.
 
-One line per fault: the `## Binding records` section, record IDs (must exist and be accepted) and cited `file:line`.
+One line per fault: the `## Binding records` section, record IDs (must be listed by `atlas binds`) and cited `file:line`.
 """
 import os
 import re
@@ -10,12 +10,13 @@ from . import records
 SECTION = re.compile(r"(?ms)^##[ \t]+Binding records[ \t]*$(.*?)(?=^#{1,2}[ \t]|\Z)")
 COMMENT = re.compile(r"<!--.*?-->", re.S)
 NONE_APPLIES = re.compile(r"(?i)\bread\s+\d+\s*,\s*none appl(?:y|ies)\b")
-ENTRY = re.compile(r"^\s*(?:[-*+]|\d+\.|\|)\s*(.*)$")
+# Only unindented bullets and table rows name records; indented lines explain the entry above.
+ENTRY = re.compile(r"^(?:[-*+]|\d+\.|\|)\s*(.*)$")
+TABLE_RULE = re.compile(r"^\|[ \t:|-]*-[ \t:|-]*$")
 FIRST_TOKEN = re.compile(r"^[*_`\[\s]*([A-Za-z0-9][\w./-]*)")
 ID_SHAPE = re.compile(r"^(?:ADR-\d+|REVIEW-\d+|RULE-[\w-]+|[\w.-]+/BR-[\w.-]+)$")
 ADR_MENTION = re.compile(r"\bADR-(\d{1,5})\b")
 CITED = re.compile(r"(?<![\w./@-])(/?(?:[\w.@-]+/)+[\w.@-]+\.[A-Za-z0-9]+|[\w@-][\w.@-]*\.(?:php|ya?ml|js|ts|twig|md|xml|scss)):(\d+)\b")
-TABLE_HEAD = ("id", "record")
 
 
 def known(root):
@@ -26,14 +27,17 @@ def known(root):
 def section_ids(section):
     """(cited IDs, has a "none applies" line) of the Binding records section."""
     ids, none = [], False
-    for line in section.splitlines():
+    lines = section.splitlines()
+    for line, after in zip(lines, lines[1:] + [""]):
         if NONE_APPLIES.search(line):
             none = True
             continue
+        if line[:1].isspace() or TABLE_RULE.match(line) or TABLE_RULE.match(after) and line.startswith("|"):
+            continue  # a continuation, a table separator or the header row above it
         entry = ENTRY.match(line)
-        token = FIRST_TOKEN.match(entry.group(1) if entry else line.strip())
+        token = FIRST_TOKEN.match(entry.group(1) if entry else line)
         ident = token.group(1).rstrip(".") if token else ""
-        if ident and ident.lower() not in TABLE_HEAD and (entry or ID_SHAPE.match(ident)):
+        if ident and (entry or ID_SHAPE.match(ident)):
             ids.append(ident)
     return ids, none
 
@@ -65,8 +69,8 @@ def faults(root, path):
         status = have.get(ident)
         if status is None:
             found.append("%s: no such record (see `atlas binds`)" % ident)
-        elif status not in records.ACCEPTED:
-            found.append("%s: is %s, not accepted" % (ident, status))
+        elif status not in records.LISTED:
+            found.append("%s: is %s; cite only records `atlas binds` lists" % (ident, status))
     for cited, line in dict.fromkeys(CITED.findall(text)):
         total = _lines_of(os.path.join(root, cited))
         if total is None:
