@@ -47,11 +47,13 @@ let a reviewer fix its own findings. Never poll agent status; wait for completio
    Every dispatch gets only the diff, the code and step 2 output, never PR/commit/ticket text, author summary or
    task briefs (`overview.md`, `task-<n>.md`, `progress.md`).
    Brief (every dispatch; subagents inherit no skills): `Goal: <lens/job, what to decide> | Range: $BASE..$HEAD | Files:
-   <list or wave set> | Read first: aaxis-oro:solutions (refs for the touched area), `aaxis-oro atlas ...`, <job inputs> |
+   <list or wave set> | Read first: aaxis-oro:solutions (refs for the touched area), `aaxis-oro atlas binds`, <job inputs> |
    Acceptance: findings in your Output format, no evidence no finding (waves: files changed + tests pass) | Model:
    <sonnet|opus per step>`. Opus escalation is the orchestrator's grep below, never the agent's.
 4. Small diff (at most 3 files in `git diff --name-only $BASE..$HEAD` and the opus grep below prints nothing): dispatch ONLY
-   `Skill orocommerce-review:review-changes` (its default model); write "small diff: official lenses only". Otherwise fan
+   `Skill orocommerce-review:review-changes` (its default model); write "small diff: official lenses only". When it adds a
+   class, also run `aaxis-oro atlas binds` and one `aaxis-oro atlas code <term>` per new class yourself and report
+   `contradicts <ID>` / `rebuilds <file:line>`. Otherwise fan
    out in ONE message, each with the brief:
    - `Skill orocommerce-review:review-changes` with `range $BASE...$HEAD`. Decline its post and apply-fixes offers.
    - `aaxis-oro:aaxis-reviewer`, lens `aaxis`: file list, step 2 output, invariants, and the plan path for its
@@ -75,7 +77,7 @@ let a reviewer fix its own findings. Never poll agent status; wait for completio
 6. Synthesize: dedupe across lenses (keep the higher severity, keep both lens names), then tier as Must-fix, Worth doing,
    Judgment call. Must-fix = a Blocker or Risk that is a functional, security or data problem (wrong behaviour, broken
    contract, a failure hidden instead of fixed, performance that fails at production volume, security hole, data loss or
-   corruption), or a `review check` deny. Everything else (reuse, conventions, naming, plan drift with no such effect,
+   corruption), a `contradicts <ID>` finding, or a `review check` deny. Everything else (reuse, conventions, naming, plan drift with no such effect,
    wording), whatever a lens or the official Gate calls it, is listed as Worth doing or Judgment call: it never blocks the
    verdict and never triggers another round. One table: file:line, finding, lens, tier, fix.
    Findings filter (orchestrator only; reviewers never see ticket text): drop or demote to Judgment call any finding
@@ -87,7 +89,7 @@ let a reviewer fix its own findings. Never poll agent status; wait for completio
    Round: <n>
    Official: <path of .oro-ai/review-latest.md, its Gate line>
    ```
-   then the table, the `declined:` lines, then `Deploy notes` (from the reviewers') only when non-empty. `approved` only
+   then the table, the aaxis lens's "New classes" lines, the `declined:` lines, then `Deploy notes` (from the reviewers') only when non-empty. `approved` only
    when no Must-fix item remains. Never hand-edit the Range of an old review.
    Then, when `task check` says a build is open: `aaxis-oro task build end --blocked <n>`.
    Round 2 still `changes-requested`: stop and ask the person (fix and allow one more round, accept, or drop).

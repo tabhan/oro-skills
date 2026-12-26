@@ -1,11 +1,12 @@
 <!-- aaxis-oro:plan-rules:start -->
-<!-- rev 1 -->
+<!-- rev 2 -->
 ## Extension design rules
 
-- Designing or implementing an Oro extension (event, DI tag, service override, datagrid, workflow/operation, MQ,
-  config, layout, JS) means consulting a source first and citing it in the plan. Any one valid source is enough per
-  choice: an atlas hit, an `aaxis-oro:solutions` reference or an Oro docs page (review rule 1).
-- Core logic + configuration: a client requirement becomes a value (env parameter, system config, feature toggle, data
-  row), not a code branch on a mode, environment or client name; mind the limits (`solutions/references/config-driven-design.md`).
-- `High-risk items:`, the design review and the person's plan approval: Ticket process step 2.
+- Before designing: `aaxis-oro atlas binds`; records that apply go under `## Binding records`. Each task says
+  "reuses `file:line`" or "new: `<query>` found nothing" (one query per new class; a stale index counts).
+- Cite what you got from consulting a source for each extension choice; any one valid source is enough: atlas hit,
+  `aaxis-oro:solutions` reference or Oro docs page (review rule 1).
+- A requirement becomes a value (env, system config, toggle, data row), not a code branch on a mode, environment or
+  client name (`solutions/references/config-driven-design.md`).
+- `High-risk items:`, design review, plan approval: Ticket process step 2.
 <!-- aaxis-oro:plan-rules:end -->

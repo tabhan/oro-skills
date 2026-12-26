@@ -79,11 +79,13 @@
     ],
     "review-rules": [
       "",
-      "f76b349cb9872ab2d752c1bf5cda49e3800bcacc4fb1405ab768866c0bed1819"
+      "f76b349cb9872ab2d752c1bf5cda49e3800bcacc4fb1405ab768866c0bed1819",
+      "fcd2cdafa1a04252afb0aac7687539c97178881c16b81adbe0b6fe8b05300dad"
     ],
     "plan-rules": [
       "",
-      "cdeb8c4e54b12ff835108c5ed4c724ec5e78f18a921a67e3a41d7babedaa94c4"
+      "cdeb8c4e54b12ff835108c5ed4c724ec5e78f18a921a67e3a41d7babedaa94c4",
+      "82adfb98c5c588e04a6d32bf4a514a966341d1e7c8d8c3620ca1a69d05454faa"
     ]
   },
   "revisions_note": "One hash per block revision (index = the block's `<!-- rev N -->`, rev 0 unrecorded). The blocks sit in every session's cached prompt prefix and projects only auto-update to a higher revision: to change a block, raise its rev and append the new hash."

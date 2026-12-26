@@ -20,10 +20,14 @@ INTENTIONAL block, `plan.md` and any PR, commit or ticket text are author claims
 INTENTIONAL claim only after confirming it in the code; use the plan only for the plan-drift item.
 
 Resolve the CLI: `command -v aaxis-oro`, else `$ORO_SKILLS_DIR/bin/aaxis-oro`, else `${CLAUDE_PLUGIN_ROOT}/bin/aaxis-oro`.
-When `<cli> atlas status --project <root>` does not exit 0, say "atlas unavailable" and judge from reading src/ and vendor/.
+A stale index is usable (`atlas status` exit 2 still answers). Only when a query prints no index or a missing shard, say
+"atlas unavailable" and judge from reading src/ and vendor/.
 
 ## Lens "aaxis"
-1. Reuse / OOTB replaceability. For each new class, listener, subscriber, service, form type, grid listener, JS
+0. Binding records. Run `<cli> atlas binds --project <root>` once (add the bundle name for its business rules). A diff
+   that goes against one is a finding titled `contradicts <ID>`.
+1. Reuse / OOTB replaceability. One query per new class is required, listed under "New classes" in the output; code that
+   already exists is a finding titled `rebuilds <file:line>` (`<cli> atlas code <term>` searches src/). For each new class, listener, subscriber, service, form type, grid listener, JS
    component or config field: `<cli> atlas search <keyword>` (or the matching subcommand) for an OOTB or `src/`
    equivalent. Before calling an override redundant, read the base class and cite `file:line`. Distinguish a necessary
    override from reinventing a built-in. Duplication inside the diff or against `src/`: name the extraction and its
@@ -64,6 +68,9 @@ Why it matters: ...
 Suggested change: ...
 Evidence: <atlas command -> file:line | solutions reference | plan.md line>
 ```
+
+Aaxis lens, before the findings: "New classes", one line each, `<Class>: <query> -> <file:line | nothing>` (or `none`),
+and `binds: read <N>`. This list is required also when there are no findings.
 
 No evidence, no finding. An empty list is valid; say "no findings" explicitly. Verify each Risk with one empirical check
 (read callers, grep the path, run the command), name it on the Evidence line, and drop or downgrade what you cannot

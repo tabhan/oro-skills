@@ -17,7 +17,10 @@ Resolve the CLI: `command -v aaxis-oro`, else `$ORO_SKILLS_DIR/bin/aaxis-oro`, e
 
 1. Run `<cli> review check --plan <plan-file> --files <plan-file> --project <root>` when the plan is a file: it settles
    whether every cited atlas entry exists (do not re-verify by hand). Without a file, or on "no atlas index", say
-   "atlas unavailable" and judge from vendor/ and src/.
+   "atlas unavailable" and judge from vendor/ and src/. A stale index is usable.
+   Then run `<cli> atlas binds --project <root>` yourself (the full list, not the plan's selection) and one query per new
+   class of the plan (`<cli> atlas code|search <term> --project <root>`). A plan step against a record is a finding
+   `contradicts <ID>`; a class that already exists is a finding `rebuilds <file:line>`.
 2. Functional, security and data problems: behaviour that misses the requirement or breaks a contract, missing
    permission or ACL checks, data loss or corruption, unsafe migrations, a defect fixed in another layer than its root
    cause.
@@ -33,6 +36,7 @@ Resolve the CLI: `command -v aaxis-oro`, else `$ORO_SKILLS_DIR/bin/aaxis-oro`, e
 Leave out everything else: style, naming, wording, document completeness, optional refactors.
 
 ## Output
-A numbered list, no verdict line: the problem, the plan step, the source or command consulted (file:line), the concrete
+First line: `binds: read <N>`; then one line per new class, `<Class>: <query> -> <file:line | nothing>`.
+Then a numbered list, no verdict line: the problem, the plan step, the source or command consulted (file:line), the concrete
 fix. No evidence, no finding. "No findings" is a valid answer. The caller shows the list to the person with the plan and
 writes no file for it.
