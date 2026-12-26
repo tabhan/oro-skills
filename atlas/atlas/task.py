@@ -62,10 +62,12 @@ STATUS_STUB = "# %s status\n\nOne line per milestone (date, step, result).\n\n- 
 BIG_TASKS = 8
 PLAN_STUB = "# %%s plan\n\n## Root cause\n\nEvidence (file:line, log, reproduction), the layer it lives in (code / test / data / environment / " \
             "config / upstream) and why the change fixes that layer, not a symptom (process rule \"Root cause before " \
-            "fix\"). A feature with no defect writes `n/a - feature`.\n\n## Extension points\n\nFor each choice: mechanism, one source (`aaxis-oro atlas <sub> <term>` -> file:line, " \
+            "fix\"). A feature with no defect writes `n/a - feature`.\n\n## Binding records\n\n<!-- From `aaxis-oro atlas binds`: one " \
+            "`- <ID>: what it requires here` per record that applies, or `read <N>, none applies`. -->\n\n## Extension points\n\nFor each choice: mechanism, one source (`aaxis-oro atlas <sub> <term>` -> file:line, " \
             "an `aaxis-oro:solutions` reference or an Oro docs URL).\n\n## High-risk items\n\nReplace with `High-risk items: none`, or the list: new module or table, migration, "\
             "permissions/security, workflow, core service or route override, new dependency (configuration alone is not "\
-            "high-risk).\n\nHigh-risk items: \n\n## Tasks\n\n`- [ ] T1 ...`, one line per task: a commit-sized step with its own check. %d or more is a big task: "\
+            "high-risk).\n\nHigh-risk items: \n\n## Tasks\n\n`- [ ] T1 ...`, one line per task: a commit-sized step with its own check, ending in \"reuses `file:line`\" or \"new: `<query>` " \
+            "found nothing\" (`aaxis-oro atlas code|search <term>`). %d or more is a big task: "\
             "before the first code change ask the person how to build it (`aaxis-oro task build --help`).\n\n## Tests\n\nThe e2e scenario(s) written first for user-visible behaviour; for a pure backend change, the unit/functional test or `n/a - no user-visible change`.\n" % BIG_TASKS
 
 
@@ -468,6 +470,22 @@ def root_cause_problem(root, key):
                               "'n/a - feature'; process rule \"Root cause before fix\")" % (key, "an empty" if m else "no"))
 
 
+def binding_records(root, key):
+    """(problems, warnings): `check-doc` on the ticket plan. Like the root cause, a section not written (an older plan, an
+    untouched stub of a SMALL change) only warns; what a written section says must hold."""
+    path = os.path.join(task_dir(root, key), "plan.md")
+    text = read_text(path)
+    if not text:
+        return [], []
+    rel = ".oro-ai/task/%s/plan.md" % key
+    from . import checkdoc
+    section = checkdoc.SECTION.search(checkdoc.COMMENT.sub("", text))
+    if not section or not section.group(1).strip():
+        return [], ["warning: %s has %s '## Binding records' section (aaxis-oro atlas binds)"
+                    % (rel, "an empty" if section else "no")]
+    return ["%s: %s" % (rel, fault) for fault in checkdoc.faults(root, path)], []
+
+
 def init(root, key):
     d = task_dir(root, key)
     os.makedirs(d, exist_ok=True)
@@ -762,7 +780,9 @@ def main(argv=None):
     problems += [rp] if rp else []
     if unknown and not (rp and unknown in rp):
         problems.append(unknown)
-    notes = [root_cause_problem(root, key)]
+    faults, warnings = binding_records(root, key)
+    problems += faults
+    notes = [root_cause_problem(root, key)] + warnings
     if open_build(root, key) and review_state(root, key)[0] in ("approved", "skipped"):
         notes.append("note: the review is done; close the build: aaxis-oro task build end --blocked <n>")
     print("\n".join(problems + [n for n in notes if n] + ["task %s: %s" % (key, "incomplete" if problems else "ok")]))

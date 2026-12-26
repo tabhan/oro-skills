@@ -33,6 +33,7 @@ instead of grepping 14k services by hand. Details: [README.md](README.md).
 | Unsure which category | `aaxis-oro atlas search <fragment>` |
 | Project notes (gotchas, decisions, env facts) | `aaxis-oro atlas notes <term>` (format: [NOTES.md](NOTES.md)) |
 | What binds a design (ADRs, project rules, decision and standing notes; full list) | `aaxis-oro atlas binds [module]` |
+| Does a design or plan cite what exists | `aaxis-oro atlas check-doc <file>` |
 | Is the index fresh? | `aaxis-oro atlas status` |
 
 ## Rules

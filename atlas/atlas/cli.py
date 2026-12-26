@@ -6,7 +6,7 @@ import sys
 
 import os
 
-from . import build, extractors, index, journal, migrate, notesindex, records, rollup, store
+from . import build, checkdoc, extractors, index, journal, migrate, notesindex, records, rollup, store
 from .common import AtlasError, Context, MissingShard, NotOroProject, atlas_dir, require_project_root
 
 # subcommand -> shard filename stem
@@ -209,6 +209,8 @@ def build_parser():
     nt.add_argument("--limit", type=int, default=None)
     bd = sub.add_parser("binds", help="every binding record: ADRs, project rules, decision notes (no ranking, no index)", parents=[late])
     bd.add_argument("module", nargs="?", help="also the business rules (BR-n) of this module")
+    cd = sub.add_parser("check-doc", help="check a design/plan: its Binding records section, cited IDs and file:line (exit 1 per fault)", parents=[late])
+    cd.add_argument("file")
     sub.add_parser("migrate", help="rebuild the index under .oro-ai/atlas and remove the legacy directory", parents=[late])
     return ap
 
@@ -338,6 +340,17 @@ def run_binds(root, out_dir, args, out):
     return len(found)
 
 
+def run_check_doc(root, args, out):
+    """atlas check-doc: 0 clean, 1 with one line per fault."""
+    found = checkdoc.faults(root, args.file)
+    if args.json:
+        json.dump({"file": args.file, "faults": found}, out, ensure_ascii=False)
+        out.write("\n")
+    else:
+        out.write("".join(f + "\n" for f in found) or "check-doc: ok\n")
+    return 1 if found else 0
+
+
 def main(argv=None, out=None):
     record = out is None  # a caller that captures the output (review check) is not a query of the agent
     out = out or sys.stdout
@@ -371,6 +384,8 @@ def main(argv=None, out=None):
             code = run_notes(root, out_dir, args, out)
         elif args.cmd == "binds":
             run_binds(root, out_dir, args, out)
+        elif args.cmd == "check-doc":
+            code = run_check_doc(root, args, out)
         elif args.cmd == "status":
             code = run_status(root, out_dir, out, args.json, args.quiet)
         else:

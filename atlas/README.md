@@ -116,6 +116,11 @@ accepted); project coding rules: the Review rules (`REVIEW-n`), and sections hea
 and `CLAUDE.md`, `.claude/rules/*.md` (`RULE-n`); decision notes and `surface: always` gotchas (ID = slug; frontmatter `status: open`
 or `superseded` is honoured); with a module, the `BR-n` lines of its specs and bundle documents (`<file>/BR-n`).
 
+`aaxis-oro atlas check-doc <file>` checks a design or plan: it has a `## Binding records` section (record IDs, one line
+each, or `read <N>, none applies`), every record ID it cites exists and is accepted, and every cited `file:line` exists.
+Exit 1 with one line per fault. `aaxis-oro task check` runs it on a ticket's `plan.md`; a plan written before the section
+existed only gets a warning.
+
 With `--json`, the STALE line goes to stderr so stdout stays parseable. `aaxis-oro atlas status` exits
 non-zero when no project/index is found; prompts use that to gate the citation rule.
 
