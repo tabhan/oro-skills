@@ -231,6 +231,7 @@ class HookRunBase(RepoCase):
         env.pop("ORO_ENV", None)
         env.pop("APP_ENV", None)
         env.pop("ORO_DB_URL", None)
+        env.pop("CI", None)  # a CI runner sets it, which moves the lint caches; tests pass it themselves
         env.update(extra)
         return env
 

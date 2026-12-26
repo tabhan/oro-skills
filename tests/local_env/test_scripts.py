@@ -339,8 +339,13 @@ class Sudo(Base):
         p = subprocess.run([os.path.join(SCRIPTS, "oro-project"), "--install"], capture_output=True, text=True)
         self.assertEqual(p.returncode, 10)
         self.assertIn("SUDO-NEEDED: sudo ln -sf", p.stdout)
-        p = subprocess.run([os.path.join(SCRIPTS, "oro-project"), "buckman"], capture_output=True, text=True, env=dict(os.environ, CLAUDECODE="1"))
-        self.assertEqual(p.returncode, 10)
+        env = dict(os.environ, CLAUDECODE="1", ORO_PROJECTS_DIR=self.tmp)  # self.project is the Oro root "proj" in there
+        p = subprocess.run([os.path.join(SCRIPTS, "oro-project"), "proj"], capture_output=True, text=True, env=env)
+        self.assertEqual(p.returncode, 10, p.stderr)
+        self.assertIn("SUDO-NEEDED: aaxis-oro env switch proj", p.stdout)
+        p = subprocess.run([os.path.join(SCRIPTS, "oro-project"), "gone"], capture_output=True, text=True, env=env)
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("doesn't exist", p.stderr)
         self.assertEqual(subprocess.run([os.path.join(SCRIPTS, "oro-project")], capture_output=True).returncode, 64)
 
     def test_repair_hosts_prints_sudo(self):

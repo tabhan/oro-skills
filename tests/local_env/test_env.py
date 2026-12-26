@@ -122,7 +122,9 @@ class SwitchRootGateTest(unittest.TestCase):
         import tempfile
         script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "scripts", "local-env", "switch.sh")
         with tempfile.TemporaryDirectory() as d:
-            r = subprocess.run(["bash", script, os.path.relpath(d, "/opt/projects")], capture_output=True, text=True)
+            os.mkdir(os.path.join(d, "notoro"))
+            r = subprocess.run(["bash", script, "notoro"], capture_output=True, text=True,
+                               env=dict(os.environ, ORO_PROJECTS_DIR=d, CLAUDECODE="1"))
             self.assertEqual(r.returncode, 64, r.stdout + r.stderr)
             self.assertIn("is not an Oro application root", r.stderr)
 

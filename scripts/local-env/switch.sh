@@ -5,6 +5,7 @@
 # PHP come from the project files instead of NODE_VERSION/PHP_VERSION in .env-app.local.
 # Usage: aaxis-oro env switch <project-dir-name>   switch (run by the user; uses sudo; team alias: oro-project)
 #        aaxis-oro env switch --install              print the sudo command that links this script as /usr/local/bin/oro-project
+# Projects are looked up in /opt/projects, or in $ORO_PROJECTS_DIR.
 # Claude Code sessions never run the switch: they print SUDO-NEEDED (exit 10) for the user to run.
 # Exit: 0 done, 1 failure, 10 sudo needed, 64 usage (unknown or extra argument: nothing is run).
 HERE=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
@@ -19,7 +20,7 @@ esac
 if [ "$1" = "--install" ]; then
     echo "SUDO-NEEDED: sudo ln -sf $HERE/oro-project /usr/local/bin/oro-project"; exit 10
 fi
-TARGET_DIR=/opt/projects/$1
+TARGET_DIR=${ORO_PROJECTS_DIR:-/opt/projects}/$1
 [ -d "$TARGET_DIR" ] || { echo "Error: Folder $TARGET_DIR doesn't exist." >&2; exit 1; }
 python3 "$HERE/../../lib/projroot.py" --project "$TARGET_DIR" >/dev/null || exit 64
 if [ -n "${CLAUDECODE:-}" ]; then echo "SUDO-NEEDED: aaxis-oro env switch $1"; exit 10; fi
