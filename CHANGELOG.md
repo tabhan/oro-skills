@@ -2,7 +2,9 @@
 
 ## 0.38.0
 
-Plans start from what exists and what binds them. `setup sync` is not needed: the rule blocks update themselves.
+Plans start from what exists and what binds them. The rule blocks update themselves; the permission allow rules for
+`atlas code`, `binds` and `check-doc` reach a project's `.claude/settings.json` only through `aaxis-oro setup sync`
+(until then these commands prompt).
 
 - `atlas binds [module]`: every ADR, project coding rule, decision note and standing gotcha as one line; with a module
   its `BR-n` lines. New `code` shard (`atlas code <term>`): classes and components of `src/`.

@@ -134,11 +134,14 @@ printed. The human-only `ORO_ATLAS_ENFORCE=0` turns a deny into a warning.
 `setup sync` appends these to `permissions.allow` in the project's `.claude/settings.json` (commit it to share). Existing
 entries and `deny`/`ask` rules are kept, `--dry-run` writes nothing, invalid JSON is left alone. `:*` allows any arguments:
 
-- `aaxis-oro atlas <entity|event|service|tag|unsafe|grid|workflow|operation|mq|config|layout|js|search|notes|status>:*`
+- `aaxis-oro atlas <entity|event|service|tag|unsafe|grid|workflow|operation|mq|config|layout|js|code|search|notes|binds|check-doc|status>:*`
 - `aaxis-oro version:*`, `review check:*`, `task check:*`, `task small:*`, `task timing:*`, `setup status:*`,
   `env check:*`, `spec coverage:*`
 - Exact, no arguments: `aaxis-oro task base`, `spec report`, `test local-test verify`, `test local verify`,
   `test local-test phpunit`, `test local-test e2e` (their flags can overwrite or delete files)
+
+A project set up before 0.38.0 gets the `code`, `binds` and `check-doc` entries only by running `setup sync` again;
+until then those commands prompt. Permissions are never added automatically.
 
 Everything else still prompts, as do calls by the plugin's absolute path or with flags before the subcommand.
 
