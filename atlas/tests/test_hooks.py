@@ -166,24 +166,11 @@ class HookTest(Base):
     def prompt(self, text, sid="s", cwd=None):
         return run("userpromptsubmit.py", {"session_id": sid, "prompt": text, "cwd": cwd or self.root}, self.home)[1]
 
-    def test_prompt_nudge_needs_two_hits_once_per_session(self):
+    def test_extension_work_prompts_get_no_nudge(self):
         self.build_index()
-        self.assertIsNone(self.prompt("decorate the price provider service"))
-        out = self.prompt("decorate the price provider or use an interceptor")
-        self.assertIn(self.root, out["hookSpecificOutput"]["additionalContext"])
-        self.assertNotIn("/opt/projects/buckman", out["hookSpecificOutput"]["additionalContext"])
-        self.assertIsNone(self.prompt("override the datagrid listener"))
-        self.assertIsNotNone(self.prompt("override the datagrid listener", sid="s2"))
-        self.assertIsNone(self.prompt("override the datagrid listener", sid="s3", cwd=self.tmp.name))
-        self.assertEqual([r["verdict"] for r in self.log()], ["skip", "nudge", "already-nudged", "nudge", "skip"])
-
-    def test_prompt_nudge_oro_vocabulary_alone_is_enough(self):
-        self.build_index()
-        self.assertIsNotNone(self.prompt("Which mediator events exist?", sid="m1"))
-        self.assertIsNotNone(self.prompt("Add a column to the products datagrid", sid="m2"))
-        self.assertIsNotNone(self.prompt("What event should I listen to when an order is placed?", sid="m3"))
-        self.assertIsNone(self.prompt("fix the typo in the README", sid="m4"))
-        self.assertIsNone(self.prompt("decorate the price provider service", sid="m5"))
+        self.assertIsNone(self.prompt("decorate the price provider or use an interceptor"))
+        self.assertIsNone(self.prompt("Add a column to the products datagrid", sid="m2"))
+        self.assertEqual([r["verdict"] for r in self.log()], ["skip", "skip"])
 
     def test_prompt_process_reminder_once_per_key_in_setup_projects(self):
         self.assertIsNone(self.prompt("/ticket-work BUC-12", sid="p0"))
@@ -220,10 +207,6 @@ class HookTest(Base):
         out = self.prompt(note, sid="w3")
         self.assertIn("task init BUC-30", out["hookSpecificOutput"]["additionalContext"])
         self.assertIsNone(self.prompt(note, sid="w3"))
-
-    def test_prompt_nudge_mentions_build_when_index_missing(self):
-        out = self.prompt("override the datagrid listener")
-        self.assertIn("atlas build", out["hookSpecificOutput"]["additionalContext"])
 
 
 class BashHookTest(Base):

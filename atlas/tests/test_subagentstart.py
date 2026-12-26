@@ -22,8 +22,10 @@ class SubagentStartTest(Base):
         self.assertEqual((code, hso["hookEventName"]), (0, "SubagentStart"))
         ctx = hso["additionalContext"]
         self.assertLess(len(ctx.encode()), 900)
-        for needle in ("bin/aaxis-oro", "--project " + self.root, "unsafe", "file:line", "--incremental", "exits 2", "atlas build --project", "config|tags|layout|workflow|js"):
+        for needle in ("bin/aaxis-oro", "--project " + self.root, "unsafe", "code", "binds"):
             self.assertIn(needle, ctx)
+        self.assertNotIn("\n", ctx)
+        self.assertNotIn("build", ctx.replace(self.root, ""))
 
     def test_silent_for_the_plugins_own_agents(self):
         self.build_index()

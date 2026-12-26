@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """SubagentStart hook: tell every subagent in an indexed Oro project to query atlas before grepping vendor/.
 
-UserPromptSubmit only reaches the main session; this is the one nudge that reaches implementers.
+UserPromptSubmit only reaches the main session; this is the one atlas line that reaches implementers.
 """
 import json
 import os
@@ -13,10 +13,8 @@ import _common as c  # noqa: E402
 
 ATLAS = "%s atlas" % c.CLI
 TEXT = (
-    "[atlas] Before grepping vendor/ or reading core code, query the extension-point index: "
-    "`%(atlas)s --project %(root)s <sub> <term>`, <sub> = entity|operation|grid|event|mq|service|config|tags|layout|workflow|js|search (0.1s, file:line). "
-    "Run `unsafe <Class>` before any `decorates:`. Cite hits as file:line. "
-    "If `aaxis-oro atlas status` exits 2 the index is stale: run `%(atlas)s build --project %(root)s --incremental` first."
+    "[atlas] Before reading vendor/ or adding a class: `%(atlas)s --project %(root)s <sub> <term>` (search|code|event|"
+    "service|tags|grid|...; `unsafe <Class>` before `decorates:`); `binds` lists the decisions that apply."
 )
 
 

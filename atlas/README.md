@@ -51,9 +51,9 @@ The hooks come from the plugin (`hooks/hooks.json`). Setup removes aaxis-oro atl
 
 ## Hooks
 
-- `userpromptsubmit.py`: one nudge per session on Oro extension prompts; main session only. When the
-  index is stale the nudge carries the `aaxis-oro atlas build --incremental` command.
-- `subagentstart.py`: injects a short (<1 KB) "query atlas before grepping vendor/" instruction into
+- `userpromptsubmit.py`: on a ticket prompt or branch of a set-up project, names the ticket process once. It no longer
+  nudges to query the atlas (no nudged session ever did).
+- `subagentstart.py`: injects a one-line "query atlas before reading vendor/ or adding a class" instruction into
   every subagent of an indexed Oro project (Claude Code delivers `additionalContext` from
   `SubagentStart` to the subagent). Silent without an index; never blocks.
 - `pretooluse_edit.py` / `posttooluse_bash.py`: deny unsafe `decorates:` and add context at edit time.
