@@ -19,8 +19,8 @@ class ReviewBase(Base):
         self.git("add", ".")
         self.git("commit", "-qm", "base")
 
-    def git(self, *args):
-        subprocess.run(["git", "-C", self.root, "-c", "user.email=t@t", "-c", "user.name=t", *args], check=True, capture_output=True)
+    def git(self, *args, check=True):
+        subprocess.run(["git", "-C", self.root, "-c", "user.email=t@t", "-c", "user.name=t", *args], check=check, capture_output=True)
 
     def write(self, rel, text):
         path = os.path.join(self.root, rel)
@@ -526,7 +526,7 @@ class SupplementaryReviewTest(TicketBranchBase):
         self.write("src/Foo/Conf.php", "<?php\n" + "$o = 1;\n" * 300)
         self.git("commit", "-qam", "own edit")
         self.review("Verdict: approved\nRange: %s..%s\n" % (self.sha("HEAD~1"), self.sha()))
-        subprocess.run(["git", "-C", self.root, "merge", "--no-ff", "-m", "Merge develop", "develop-side"], capture_output=True)
+        self.git("merge", "--no-ff", "-m", "Merge develop", "develop-side", check=False)  # conflicts
         self.write("src/Foo/Conf.php", "<?php\n" + "$r = 1;\n" * resolved_lines)
         self.git("add", "src")
         self.git("commit", "-qm", "Merge develop")
@@ -675,12 +675,11 @@ class SupplementaryReviewTest(TicketBranchBase):
         self.commit_text("src/Foo/Acl/a.yaml", "a: 2\n")
         self.approve_head()
         approved = self.sha()
-        subprocess.run(["git", "-C", self.root, "merge", "--no-ff", "-m", "m", "develop-side"], capture_output=True)
+        self.git("merge", "--no-ff", "-m", "m", "develop-side", check=False)  # conflicts
         self.commit_text("src/Foo/Acl/a.yaml", "a: 3\n")  # concludes the merge with a hand-written resolution
         self.assertEqual(task.review_state(self.root, "BUC-9")[0], "stale")
         self.git("reset", "-q", "--hard", approved)
-        subprocess.run(["git", "-C", self.root, "merge", "--no-ff", "-X", "ours", "-m", "m", "develop-side"],
-                       check=True, capture_output=True)
+        self.git("merge", "--no-ff", "-X", "ours", "-m", "m", "develop-side")
         self.assertEqual(task.review_state(self.root, "BUC-9")[0], "approved")
 
     def test_changes_requested_message_follows_the_round(self):
