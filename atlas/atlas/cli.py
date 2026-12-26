@@ -6,7 +6,7 @@ import sys
 
 import os
 
-from . import build, extractors, index, journal, migrate, notesindex, rollup, store
+from . import build, extractors, index, journal, migrate, notesindex, records, rollup, store
 from .common import AtlasError, Context, MissingShard, NotOroProject, atlas_dir, require_project_root
 
 # subcommand -> shard filename stem
@@ -207,6 +207,8 @@ def build_parser():
     tier.add_argument("--lint", action="store_true", help="list notes that fail validation and would be skipped")
     nt.add_argument("--all", action="store_true", help="include notes whose oro range excludes this project")
     nt.add_argument("--limit", type=int, default=None)
+    bd = sub.add_parser("binds", help="every binding record: ADRs, project rules, decision notes (no ranking, no index)", parents=[late])
+    bd.add_argument("module", nargs="?", help="also the business rules (BR-n) of this module")
     sub.add_parser("migrate", help="rebuild the index under .oro-ai/atlas and remove the legacy directory", parents=[late])
     return ap
 
@@ -316,6 +318,26 @@ def run_notes(root, out_dir, args, out):
     return 0 if found else 1
 
 
+def run_binds(root, out_dir, args, out):
+    """atlas binds: one `<ID> | <status> | <decision> | <path>` line per record; always exit 0. Returns the count."""
+    try:
+        version = (index.read_index(out_dir) or {}).get("oro_version")
+    except (ValueError, OSError, AttributeError):
+        version = None
+    found = records.binds(root, args.module, version)
+    if args.json:
+        json.dump({"module": args.module, "records": found}, out, ensure_ascii=False)
+        out.write("\n")
+    else:
+        for rec in found:
+            out.write(records.format_line(rec) + "\n")
+        if not found:
+            out.write(records.NONE_LINE + "\n")
+        if args.module and not any("/BR-" in r["id"] for r in found):
+            out.write("no business rules (BR-n) found for module '%s'\n" % args.module)
+    return len(found)
+
+
 def main(argv=None, out=None):
     record = out is None  # a caller that captures the output (review check) is not a query of the agent
     out = out or sys.stdout
@@ -347,6 +369,8 @@ def main(argv=None, out=None):
                 " (migration failed %d times; run: %s)" % (migrate.failures(root)["count"], migrate.manual_command(root)) if migrate.gave_up(root) else ""))
         if args.cmd == "notes":
             code = run_notes(root, out_dir, args, out)
+        elif args.cmd == "binds":
+            run_binds(root, out_dir, args, out)
         elif args.cmd == "status":
             code = run_status(root, out_dir, out, args.json, args.quiet)
         else:

@@ -109,6 +109,13 @@ aaxis-oro atlas status --json                               # {"index", "stale",
 `code` holds the project's own code: every PHP class and JS/TS component under `src/` (tests and migrations excluded)
 with the first line of its doc comment. An index built before 0.38 gets it from the background reindex.
 
+`aaxis-oro atlas binds [module]` needs no index: it reads the sources and prints every binding record as
+`<ID> | <status> | <one-line decision> | <path>` (accepted and open only; a project without records prints one line).
+Sources: `ADR-n` files under `docs/adr`, `docs/adrs`, `doc/adr`, `docs/architecture/decisions` (no status line counts as
+accepted); project coding rules: the Review rules (`REVIEW-n`), and sections headed "rules" or "conventions" of `CLAUDE_project.md`
+and `CLAUDE.md`, `.claude/rules/*.md` (`RULE-n`); decision notes and `surface: always` gotchas (ID = slug; frontmatter `status: open`
+or `superseded` is honoured); with a module, the `BR-n` lines of its specs and bundle documents (`<file>/BR-n`).
+
 With `--json`, the STALE line goes to stderr so stdout stays parseable. `aaxis-oro atlas status` exits
 non-zero when no project/index is found; prompts use that to gate the citation rule.
 

@@ -9,7 +9,7 @@ import subprocess
 
 REL = os.path.join(".claude", "settings.json")
 ATLAS = ("entity", "event", "service", "tag", "unsafe", "grid", "workflow", "operation", "mq", "config", "layout", "js",
-         "code", "search", "notes", "status")
+         "code", "search", "notes", "binds", "status")
 PREFIXES = tuple("aaxis-oro atlas %s" % c for c in ATLAS) + (
     "aaxis-oro version",
     "aaxis-oro review check",

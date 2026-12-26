@@ -137,7 +137,8 @@ def parse_note(slug, text, version_check=None):
     if _SECRET.search(text):
         raise NoteError("looks like it contains a secret (password=/token/cookie); notes must not hold secrets")
     return {"id": slug, "keys": [slug], "title": title, "kind": meta["kind"], "declared": meta["surface"],
-            "anchors": anchors, "oro": oro, "updated": str(meta.get("updated") or ""), "body": body[:BODY_MAX]}
+            "anchors": anchors, "oro": oro, "updated": str(meta.get("updated") or ""), "body": body[:BODY_MAX],
+            "status": str(meta.get("status") or "").strip().lower()}
 
 
 def _constraint_check(text):

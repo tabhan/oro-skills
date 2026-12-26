@@ -12,6 +12,7 @@ surface: always|anchored
 anchors: [class:Foo\Bar, service:oro_product.x, entity:Oro\..\Product, workflow:name, bundle:BuckmanProductBundle, path:src/Buckman/**/Export*.php]
 updated: 2026-11-13        # optional, defaults to the file's mtime
 oro: ">=8.0"               # optional composer range; absent = applies to every version
+status: open               # optional: open, superseded, ...; absent = accepted (read by `atlas binds`)
 ---
 body
 ```

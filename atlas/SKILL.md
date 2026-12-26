@@ -32,6 +32,7 @@ instead of grepping 14k services by hand. Details: [README.md](README.md).
 | Does `src/` already have a class or JS component for this? | `aaxis-oro atlas code <fragment>` |
 | Unsure which category | `aaxis-oro atlas search <fragment>` |
 | Project notes (gotchas, decisions, env facts) | `aaxis-oro atlas notes <term>` (format: [NOTES.md](NOTES.md)) |
+| What binds a design (ADRs, project rules, decision and standing notes; full list) | `aaxis-oro atlas binds [module]` |
 | Is the index fresh? | `aaxis-oro atlas status` |
 
 ## Rules
