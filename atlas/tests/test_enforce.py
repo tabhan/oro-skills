@@ -1,3 +1,4 @@
+import io
 import json
 import os
 import stat
@@ -8,8 +9,10 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from test_hooks import Base, HOOKS, run  # noqa: E402
+from atlas import cli  # noqa: E402
 
 OFF = {"ORO_ATLAS_ENFORCE": "0"}
+BIN = os.path.abspath(os.path.join(HOOKS, "..", "..", "bin", "aaxis-oro"))
 
 
 class EnforceBase(Base):
@@ -33,6 +36,12 @@ class EnforceBase(Base):
     def bash(self, cmd, sid="s1", script="posttooluse_bash.py", extra_env=None):
         return run(script, {"session_id": sid, "tool_name": "Bash", "cwd": self.root, "tool_input": {"command": cmd}}, self.home, extra_env)[1]
 
+    def query(self, *args, sid="s1", shell=None):
+        """The real CLI, as a Bash command of the session `sid` runs it (empty sid: no session id in the environment)."""
+        env = dict(os.environ, HOME=self.home, CLAUDE_CODE_SESSION_ID=sid)
+        cmd = ["sh", "-c", shell] if shell else [sys.executable, BIN, "atlas", *(args or ("tags", "oro_foo")), "--project", self.root]
+        return subprocess.run(cmd, cwd=self.root, env=env, capture_output=True, text=True)
+
     def decision(self, out):
         return (out or {}).get("hookSpecificOutput", {}).get("permissionDecision")
 
@@ -44,13 +53,34 @@ class EnforceBase(Base):
 class QueryFirstTest(EnforceBase):
     def test_denied_until_atlas_query_then_allowed(self):
         self.assertEqual(self.decision(self.edit_ext()), "deny")
-        self.bash("aaxis-oro atlas status")
+        self.query("status")
         self.assertEqual(self.decision(self.edit_ext()), "deny")
-        self.bash("/x/bin/aaxis-oro atlas --project /p service foo.bar | head")
+        self.query()
         self.assertIsNone(self.decision(self.edit_ext()))
 
+    def test_every_command_form_and_an_empty_answer_open_the_gate(self):
+        forms = {"quoted": "'%s' atlas tags oro_foo" % BIN, "variable": "A='%s'; $A atlas tags oro_foo" % BIN,
+                 "loop": "for t in oro_foo; do '%s' atlas tags $t; done" % BIN, "nohit": "'%s' atlas tags zzz-nothing" % BIN}
+        for sid, line in forms.items():
+            self.assertEqual(self.decision(self.edit_ext(sid=sid)), "deny", sid)
+            self.query(sid=sid, shell=line)
+            self.assertIsNone(self.decision(self.edit_ext(sid=sid)), sid)
+
+    def test_unwritable_home_or_no_session_id_does_not_lock_the_session_out(self):
+        os.makedirs(os.path.join(self.home, ".claude"))
+        open(os.path.join(self.home, ".claude", "atlas-hook-state"), "w").close()  # a file where the directory would be
+        self.query(sid="boxed")
+        self.assertIsNone(self.decision(self.edit_ext(sid="boxed")))
+        self.assertEqual(self.decision(self.edit_ext(sid="other")), "deny")
+        self.query(sid="")
+        self.assertIsNone(self.decision(self.edit_ext(sid="other")))
+
+    def test_a_capturing_caller_is_not_a_query(self):
+        cli.main(["tags", "oro_foo", "--project", self.root], out=io.StringIO())
+        self.assertEqual(self.decision(self.edit_ext()), "deny")
+
     def test_marker_is_per_session_and_shared_by_subagents_using_the_parent_id(self):
-        self.bash("aaxis-oro atlas event kernel.request", sid="parent")
+        self.query(sid="parent")
         self.assertIsNone(self.decision(self.edit_ext(sid="parent")))
         self.assertEqual(self.decision(self.edit_ext(sid="other")), "deny")
 
@@ -60,7 +90,7 @@ class QueryFirstTest(EnforceBase):
         self.assertNotEqual(self.decision(out), "deny")
 
     def test_stale_index_denies_even_after_query_and_names_build(self):
-        self.bash("aaxis-oro atlas service x")
+        self.query()
         self.make_stale()
         out = self.edit_ext()
         self.assertEqual(self.decision(out), "deny")
@@ -91,7 +121,7 @@ class StalenessKindTest(EnforceBase):
             fh.write("<?php")
 
     def test_own_src_edits_never_deny_and_warn_once_per_session(self):
-        self.bash("aaxis-oro atlas service x")
+        self.query()
         self.touch_src()
         first = self.edit_ext()
         self.assertNotEqual(self.decision(first), "deny")
@@ -101,7 +131,7 @@ class StalenessKindTest(EnforceBase):
         self.assertNotIn("behind", json.dumps(again))
 
     def test_composer_lock_change_still_denies_with_command(self):
-        self.bash("aaxis-oro atlas service x")
+        self.query()
         self.make_stale()
         self.touch_src()
         out = self.edit_ext()
@@ -109,7 +139,7 @@ class StalenessKindTest(EnforceBase):
         self.assertIn("rebuild:", out["hookSpecificOutput"]["permissionDecisionReason"])
 
     def test_extractor_change_is_soft(self):
-        self.bash("aaxis-oro atlas service x")
+        self.query()
         idx = os.path.join(self.root, ".oro-ai", "atlas", "index.json")
         data = json.load(open(idx))
         for meta in data["shards"].values():
@@ -118,7 +148,7 @@ class StalenessKindTest(EnforceBase):
         self.assertNotEqual(self.decision(self.edit_ext()), "deny")
 
     def test_corrupt_index_denies(self):
-        self.bash("aaxis-oro atlas service x")
+        self.query()
         with open(os.path.join(self.root, ".oro-ai", "atlas", "index.json"), "w") as fh:
             fh.write('{"shards": ')
         out = self.edit_ext()
@@ -126,7 +156,7 @@ class StalenessKindTest(EnforceBase):
         self.assertIn("unreadable", out["hookSpecificOutput"]["permissionDecisionReason"])
 
     def test_schema_version_mismatch_denies(self):
-        self.bash("aaxis-oro atlas service x")
+        self.query()
         idx = os.path.join(self.root, ".oro-ai", "atlas", "index.json")
         data = json.load(open(idx))
         data["schema_version"] = 99
@@ -134,7 +164,7 @@ class StalenessKindTest(EnforceBase):
         self.assertEqual(self.decision(self.edit_ext()), "deny")
 
     def test_index_without_schema_version_is_still_usable(self):
-        self.bash("aaxis-oro atlas service x")
+        self.query()
         idx = os.path.join(self.root, ".oro-ai", "atlas", "index.json")
         data = json.load(open(idx))
         data.pop("schema_version", None)
@@ -142,7 +172,7 @@ class StalenessKindTest(EnforceBase):
         self.assertNotEqual(self.decision(self.edit_ext()), "deny")
 
     def test_missing_index_still_denies(self):
-        self.bash("aaxis-oro atlas service x")
+        self.query()
         os.remove(os.path.join(self.root, ".oro-ai", "atlas", "index.json"))
         self.assertEqual(self.decision(self.edit_ext()), "deny")
 
@@ -171,14 +201,14 @@ class StateMachineTest(EnforceBase):
 
     def test_fresh_is_silent_and_never_rebuilds(self):
         env = self.recorder()
-        self.bash("aaxis-oro atlas service x")
+        self.query()
         self.assertIsNone(self.edit_ext(env))
         self.assertIsNone(self.stop(env))
         self.assertEqual(self.n_calls(), 0)
 
     def test_edit_allows_and_warns_but_never_rebuilds(self):
         env = self.recorder()
-        self.bash("aaxis-oro atlas service x")
+        self.query()
         self.touch_src()
         out = self.edit_ext(env)
         self.assertNotEqual(self.decision(out), "deny")

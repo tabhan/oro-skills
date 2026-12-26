@@ -72,13 +72,9 @@ COMPOSER_CHANGE = re.compile(r"(?:^|[\s;&|(])composer\s+(?:install|update|requir
 
 
 def track(payload, root):
-    """Mark the session as having queried atlas; hint the rebuild command after a composer change. Returns a one-line note or None."""
+    """Hint the rebuild command after a composer change. Returns a one-line note or None."""
     cmd = (payload.get("tool_input") or {}).get("command", "")
-    path, state = c.session_state(payload.get("session_id"))
     note = None
-    if c.QUERY_CMD.search(cmd) and not state.get("queried"):
-        state["queried"] = True
-        c.save_state(path, state)
     if COMPOSER_CHANGE.search(cmd) and c.index_state(root) != "ok":
         note = "[atlas] composer changed dependencies; " + c.build_hint(root, c.index_state(root))
     return note

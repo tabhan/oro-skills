@@ -75,8 +75,10 @@ The hooks come from the plugin (`hooks/hooks.json`). Setup removes aaxis-oro atl
 
 - `sessionstart_atlas.py` (startup|resume|compact): Oro projects only; injects one status line, and for a stale
   or missing index `atlas index stale (<reason>); rebuild: <exact command>` without building. `posttooluse_bash.py`
-  marks the session as "queried" on any `atlas <sub>` command and prints the same hint after `composer
-  install|update|require|remove`. The marker is keyed by `session_id`, so subagents share the parent's.
+  prints the same hint after `composer install|update|require|remove`.
+- The query mark is written by the CLI itself (`atlas/journal.py`), so every spelling of the command and an empty
+  answer count. It is keyed by `CLAUDE_CODE_SESSION_ID`, so subagents share the parent's; when `~/.claude` is not
+  writable it lands in `.oro-ai/atlas/`, and without a session id that project mark counts for 12h.
 - `pretooluse_edit.py` denies edits to extension files when no atlas query ran this session, or when the index is
   missing or really out of date (composer.lock, vendor or index-format change; the deny names the exact rebuild
   command). Staleness caused only by project src/config edits, container cache, notes or extractor code never

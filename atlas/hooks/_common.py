@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "lib"))
 
 import projroot  # noqa: E402
-from atlas import build, cli, index, store  # noqa: E402
+from atlas import build, cli, index, journal, store  # noqa: E402
 from atlas.common import atlas_dir, base_of, new_atlas_dir  # noqa: E402
 
 LOG_PATH = os.path.expanduser("~/.claude/atlas-hook.log")
@@ -205,11 +205,6 @@ ENV_FILE = re.compile(r"(?:/settings[^/]*\.json$|/\.claude/|/\.(?:ba|z|k|c|tc)?s
 ENV_TARGET_CMD = re.compile(r"settings[^\s/]*\.json|\.claude/|\.(?:ba|z|k|c|tc)?sh(?:rc|env)\b"
                             r"|\.(?:bash_profile|bash_login|bash_logout|zprofile|zlogin|zlogout|profile|pam_environment|envrc)\b"
                             r"|\.config/fish/|/etc/(?:profile|bash\.bashrc|zshenv|zprofile|zshrc|environment)|\.env\b")
-QUERY_CMD = re.compile(
-    r"(?:^|[\s/;&|(])aaxis-oro\s+atlas\s+(?:--project\s+\S+\s+)?(?:entity|operation|grid|event|mq|service|config|tags?|layout|workflow|js|search|unsafe|notes)\b"
-)
-
-
 def enforcement_off():
     """Only the process env counts: Claude cannot change it for a running hook."""
     return os.environ.get(OVERRIDE_VAR) == "0"

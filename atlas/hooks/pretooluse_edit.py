@@ -106,7 +106,7 @@ def enforcement_reason(root, path, state, session_id):
         _, st = c.session_state(session_id)
         if state in ("missing", "corrupt") or (state == "stale" and c.staleness_kind(root) == "hard"):
             found = ("atlas-index-fresh", c.build_hint(root, state) + ". Ask the user to run it, or run it yourself, then retry.")
-        elif not st.get("queried"):
+        elif not (st.get("queried") or c.journal.queried(root, session_id)):  # "queried": sessions begun before 0.38
             found = ("atlas-query-first", "Query the atlas index before editing extension points: run `aaxis-oro atlas <sub> <term>` "
                      "(service|event|tags|grid|workflow|operation|config|layout|mq|js|search) for what you are changing, then retry.")
     return found

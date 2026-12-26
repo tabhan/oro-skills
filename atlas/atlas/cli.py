@@ -6,7 +6,7 @@ import sys
 
 import os
 
-from . import build, extractors, index, migrate, notesindex, rollup, store
+from . import build, extractors, index, journal, migrate, notesindex, rollup, store
 from .common import AtlasError, Context, MissingShard, NotOroProject, atlas_dir, require_project_root
 
 # subcommand -> shard filename stem
@@ -28,6 +28,10 @@ SHARDS = {
 PLURALS = {c: c + "s" for c in ("operation", "event", "tag", "service", "grid", "layout", "workflow", "config")}
 PLURALS["entity"] = "entities"
 CANONICAL = {v: k for k, v in PLURALS.items()}
+
+
+# Commands that count as a query for the edit gate.
+QUERY_SUBS = frozenset(SHARDS) | {"search", "notes"}
 
 
 PRIMARY_FIELDS = ("id", "keys", "file")
@@ -310,6 +314,7 @@ def run_notes(root, out_dir, args, out):
 
 
 def main(argv=None, out=None):
+    record = out is None  # a caller that captures the output (review check) is not a query of the agent
     out = out or sys.stdout
     argv = sys.argv[1:] if argv is None else list(argv)
     if argv[:1] == ["build"]:
@@ -346,6 +351,8 @@ def main(argv=None, out=None):
             line = index.stale_line(root, out_dir, used)
             if line:
                 sys.stderr.write(line + "\n")
+        if record and args.cmd in QUERY_SUBS:
+            journal.mark_queried(root)
     except AtlasError as exc:
         sys.stderr.write("atlas: %s\n" % exc)
         code = 1
