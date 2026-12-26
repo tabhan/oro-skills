@@ -23,6 +23,7 @@ SHARDS = {
     "config": "config",
     "entity": "entities",
     "js": "js",
+    "code": "code",
 }
 # Agents often guess the plural form; accept it rather than fail on argparse.
 PLURALS = {c: c + "s" for c in ("operation", "event", "tag", "service", "grid", "layout", "workflow", "config")}
@@ -87,14 +88,14 @@ def _is_project(rec):
     return str(rec.get("file") or "").startswith("src/")
 
 
-def search_records(records, query, limit):
+def search_records(records, query, limit, keep_src=True):
     """Best matches first, project (src/) before vendor on ties; every src hit survives truncation (capped)."""
     terms = [normalize(t) for t in query.split()]
     scored = [(s, not _is_project(r), i, r) for i, r in enumerate(records) for s in [score(r, terms)] if s is not None]
     scored.sort(key=lambda x: x[:3])
     ranked = [r for _, _, _, r in scored]
     shown = ranked[:limit]
-    extra = [r for r in ranked[limit:] if _is_project(r)][:SRC_EXTRA_MAX]
+    extra = [r for r in ranked[limit:] if _is_project(r)][:SRC_EXTRA_MAX] if keep_src else []
     return shown + extra, len(ranked)
 
 
@@ -109,7 +110,9 @@ def format_hit(rec, shard=None):
 def collect(out_dir, shards, query, limit):
     """[(shard, hits, total)] for every shard with at least one hit."""
     terms = [normalize(t) for t in query.split()]
-    found = [(shard,) + search_records(store.read_shard(out_dir, shard, terms), query, max(1, limit)) for shard in shards]
+    # The code shard is all src/: keeping "every src hit" there would only defeat --limit.
+    found = [(shard,) + search_records(store.read_shard(out_dir, shard, terms), query, max(1, limit), shard != "code")
+             for shard in shards]
     return [row for row in found if row[1]]
 
 

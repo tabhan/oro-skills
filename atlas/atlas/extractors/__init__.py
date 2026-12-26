@@ -28,6 +28,7 @@ INPUTS = {
     "entities": {"src": (".php", "entity_extend.yml", "entity_config.yml"), "cache": False},
     "config": {"src": ("system_configuration.yml",), "cache": False},
     "js": {"src": (".js", "jsmodules.yml"), "cache": False},
+    "code": {"src": (".php", ".js", ".ts", ".jsx", ".tsx"), "cache": False},
     "workflows": {"src": ("workflows.yml", "workflows.en.yml"), "cache": False},
     "operations": {"src": ("actions.yml",), "cache": False},
     # Reads .oro-ai/notes/*.md (stamped via "notes") and, through DEPENDS, the shards its anchors resolve against.

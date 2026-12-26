@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.join(ROOT, "atlas"))
 
 HELP = """usage: aaxis-oro <group> [args]
 
-  atlas    <entity|event|service|tag|unsafe|grid|workflow|operation|mq|config|layout|js|search|notes|status>
+  atlas    <entity|event|service|tag|unsafe|grid|workflow|operation|mq|config|layout|js|code|search|notes|status>
            <term> | build | setup | precommit | migrate    extension-point index (atlas --help)
   memory   <inventory|apply>                                   migrate project auto-memory to .oro-ai/notes
   env      setup|render|check|repair|reset|baseline|import-attachments|restore|workers|switch   local environment

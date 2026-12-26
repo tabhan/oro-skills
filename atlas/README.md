@@ -100,11 +100,14 @@ The hooks come from the plugin (`hooks/hooks.json`). Setup removes aaxis-oro atl
 ## Query
 
 ```bash
-aaxis-oro atlas [--project ROOT] <event|tag|service|unsafe|grid|layout|workflow|operation|mq|config|entity|js|search> <query> [--limit N]
+aaxis-oro atlas [--project ROOT] <event|tag|service|unsafe|grid|layout|workflow|operation|mq|config|entity|js|code|search> <query> [--limit N]
 aaxis-oro atlas status
 aaxis-oro atlas [--project ROOT] <command> <query> --json   # {"query", "results": [{shard, total, hits}]}
 aaxis-oro atlas status --json                               # {"index", "stale", "not_built"}
 ```
+
+`code` holds the project's own code: every PHP class and JS/TS component under `src/` (tests and migrations excluded)
+with the first line of its doc comment. An index built before 0.38 gets it from the background reindex.
 
 With `--json`, the STALE line goes to stderr so stdout stays parseable. `aaxis-oro atlas status` exits
 non-zero when no project/index is found; prompts use that to gate the citation rule.

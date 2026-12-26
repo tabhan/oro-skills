@@ -32,7 +32,7 @@ Finding = namedtuple("Finding", "severity check where message")
 Change = namedtuple("Change", "path new old")
 
 CITATION = re.compile(
-    r"atlas\s+(?:--project\s+\S+\s+)?(entity|operation|grid|event|mq|service|config|tags?|layout|workflow|js|search|unsafe)\s+"
+    r"atlas\s+(?:--project\s+\S+\s+)?(entity|operation|grid|event|mq|service|config|tags?|layout|workflow|js|code|search|unsafe)\s+"
     r"([^\s`'\"|)>]+)(?:[^\n]{0,40}?->\s*`?([\w./\\-]+\.\w+):(\d+))?")
 APPBUNDLE = re.compile(r"(?:^|[/\s'\"])AppBundle/")
 IO_CALL = re.compile(r"\b(?:fopen|file_put_contents|unlink)\s*\(")

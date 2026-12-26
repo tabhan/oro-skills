@@ -29,6 +29,7 @@ instead of grepping 14k services by hand. Details: [README.md](README.md).
 | Layout block type, data provider, layout update | `aaxis-oro atlas layout <fragment>` |
 | jsmodules entry, mediator event, JS component | `aaxis-oro atlas js <fragment>` |
 | Entity table, class, extend/config | `aaxis-oro atlas entity <fragment>` |
+| Does `src/` already have a class or JS component for this? | `aaxis-oro atlas code <fragment>` |
 | Unsure which category | `aaxis-oro atlas search <fragment>` |
 | Project notes (gotchas, decisions, env facts) | `aaxis-oro atlas notes <term>` (format: [NOTES.md](NOTES.md)) |
 | Is the index fresh? | `aaxis-oro atlas status` |
