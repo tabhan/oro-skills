@@ -89,7 +89,8 @@ Field rules (all optional for the server: older clients send only `name`):
   `subagent-atlas` and `query-first`, read from the local transcripts at session end; omitted for the other hooks and
   when the transcript cannot be read. `hook_fired` events are sent with the session end, so a session that is killed
   sends none; `occurred_at` is when the hook fired.
-- A `session_end` request may therefore carry several events (at most 50).
+- A `session_end` request may therefore carry several events; the client splits them into requests of at most 50 events
+  and 32 KB.
 
 `hook_fired` is a new `type`: a server that does not list it counts the event in `rejected` and drops it.
 

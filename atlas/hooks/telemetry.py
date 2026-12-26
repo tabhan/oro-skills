@@ -53,7 +53,8 @@ TYPES = ("session_start", "session_end", "skill_used", "command_used", "design_r
 # Hooks whose asked action is an atlas query within the next FOLLOW_WITHIN tool calls; for others `followed` is unknown.
 ASK_QUERY = ("session-atlas", "subagent-atlas", "query-first")
 FOLLOW_WITHIN = 5
-MAX_FIRED = 40  # one batch: the contract allows 50 events and 32 KB
+MAX_FIRED = 40  # per session end
+MAX_BATCH_EVENTS, MAX_BODY = 50, 32 * 1000  # the contract's limits for one request (32 KB)
 CODE_FILE = re.compile(r"\.(?:php|ya?ml|xml|twig|jsx?|tsx?|s?css)$")
 NOT_CODE_DIR = re.compile(r"/\.(?:oro-ai|claude)/")
 ORO_PACKAGES = ("oro/platform", "oro/commerce", "oro/commerce-enterprise", "oro/crm")
@@ -552,9 +553,24 @@ def build_event(job, now=None, version=None):
     return event
 
 
+def encode(events):
+    return json.dumps({"schema": SCHEMA, "events": events}).encode("utf-8")
+
+
+def batches(events):
+    """`events` in order, in as many requests as the contract's size and count limits need."""
+    out = []
+    for event in events:
+        if out and len(out[-1]) < MAX_BATCH_EVENTS and len(encode(out[-1] + [event])) <= MAX_BODY:
+            out[-1].append(event)
+        else:
+            out.append([event])
+    return out
+
+
 def post(event, url=None):
     """POST one event, or a list of them. No Origin header, no cookies (plain urllib opener); any error propagates."""
-    body = json.dumps({"schema": SCHEMA, "events": event if isinstance(event, list) else [event]}).encode("utf-8")
+    body = encode(event if isinstance(event, list) else [event])
     req = request.Request(url or ENDPOINT, data=body, method="POST", headers={
         "Content-Type": "application/json", "User-Agent": "aaxis-oro-telemetry/%s" % (plugin_version() or "0")})
     with request.urlopen(req, timeout=TIMEOUT) as resp:
@@ -568,7 +584,8 @@ def send(job, poster=post):
             return False
         event = build_event(job)
         extra = late_events(job, event) if job["type"] == "session_end" else []
-        poster([event] + extra if extra else event)
+        for batch in batches([event] + extra):
+            poster(batch if extra else event)
         return True
     except Exception:  # noqa: BLE001 - offline, 4xx/5xx, bad data: stay quiet
         return False

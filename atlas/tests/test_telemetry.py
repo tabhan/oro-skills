@@ -700,6 +700,20 @@ class MeasureTest(Base):
         self.assertEqual([e["data"]["name"] for e in events[5:]], ["tag"])  # the command no Bash hook picked up
 
 
+    def test_a_large_session_end_is_split_at_the_documented_size(self):
+        from atlas import journal
+        for _ in range(T.MAX_FIRED + 5):
+            journal.fired("sess-1", "query-first", {"agent_id": "a" * 20, "agent_type": "t" * 100})
+        sh(["git", "config", "user.name", "N" * 200], self.proj)
+        sent = []
+        self.assertTrue(T.send(T.build_job(self.payload(hook_event_name="SessionEnd", reason="logout")), poster=sent.append))
+        self.assertGreater(len(sent), 1)
+        for batch in sent:
+            self.assertLessEqual(len(T.encode(batch)), 32 * 1000)
+            self.assertLessEqual(len(batch), 50)
+        self.assertEqual(sum(len(b) for b in sent), 1 + T.MAX_FIRED)
+
+
 class WiringTest(unittest.TestCase):
     def test_hooks_json_registers_the_script(self):
         with open(os.path.join(REPO, "hooks", "hooks.json")) as fh:
