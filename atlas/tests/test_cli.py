@@ -87,8 +87,11 @@ class RootGateTest(unittest.TestCase):
 
     def run_cli(self, cwd, *args):
         import subprocess
+        import tempfile
         import sys
-        return subprocess.run([sys.executable, self.EXE, "atlas", *args], cwd=cwd, capture_output=True, text=True)
+        with tempfile.TemporaryDirectory() as home:  # an atlas command records itself under HOME
+            return subprocess.run([sys.executable, self.EXE, "atlas", *args], cwd=cwd, capture_output=True, text=True,
+                                  env=dict(os.environ, HOME=home))
 
     def test_outside_a_project_exits_64_and_creates_nothing(self):
         import tempfile

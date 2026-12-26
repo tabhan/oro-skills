@@ -215,17 +215,12 @@ def is_extension_file(path):
     return bool(EXTENSION_FILE.search(p)) and not NOT_EXTENSION.search(p)
 
 
-# Index inputs whose change means the index is wrong, not merely behind Claude's own edits ("index format" covers a
-# schema_version mismatch too).
-HARD_REASONS = {"composer.lock", "vendor", "index format"}
-
-
 def staleness_kind(root):
     """'hard' for lock/vendor/format changes, 'soft' when only src/config/cache/notes/extractor inputs moved."""
     kind = "soft"
     try:
         reasons = index.stale_reasons(root, atlas_dir(root))
-        if any(r in HARD_REASONS for rs in reasons.values() for r in rs):
+        if any(r in index.HARD_REASONS for rs in reasons.values() for r in rs):
             kind = "hard"
     except Exception:  # noqa: BLE001
         kind = "hard"

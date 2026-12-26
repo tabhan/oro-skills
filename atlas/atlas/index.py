@@ -17,6 +17,8 @@ INDEX_NAME = "index.json"
 # unreliable, so the hooks treat it as unusable; an index without the field predates it and counts as version 1.
 SCHEMA_VERSION = 1
 SRC_EXTS = (".php", ".yml", ".yaml", ".xml")
+# Stale reasons that mean the index is wrong, not merely behind Claude's own edits.
+HARD_REASONS = {"composer.lock", "vendor", "index format"}
 _PKG = os.path.dirname(os.path.abspath(__file__))
 # Stamp key -> label shown to the user.
 LABELS = {"lock": "composer.lock", "vendor": "vendor", "src": "src", "cache": "container cache", "extractor": "extractor code", "notes": "notes"}
@@ -252,8 +254,8 @@ def stale_shards(root, out_dir, names=None):
     return sorted(stale_reasons(root, out_dir, names))
 
 
-def stale_line(root, out_dir, names=None):
-    reasons = stale_reasons(root, out_dir, names)
+def stale_line(root, out_dir, names=None, reasons=None):
+    reasons = stale_reasons(root, out_dir, names) if reasons is None else reasons
     by_reason = {}
     for name, rs in reasons.items():
         by_reason.setdefault(" and ".join(rs), []).append(name)

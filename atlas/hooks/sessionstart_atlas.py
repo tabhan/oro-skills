@@ -61,6 +61,7 @@ def decide(payload):
                  "workflows, interceptors) are denied until an `atlas <sub> <term>` query has run this session."]
         hso = {"hookEventName": "SessionStart", "additionalContext": "\n".join(lines)}
         out = {"hookSpecificOutput": hso}
+        c.journal.fired(sid, "session-atlas", payload)
         if c.enforcement_off():
             out["systemMessage"] = "%s=0 is set: atlas enforcement is OFF this session (denies become warnings and are logged)." % c.OVERRIDE_VAR
             hso["additionalContext"] += "\n%s=0 set by the user: atlas enforcement is off." % c.OVERRIDE_VAR

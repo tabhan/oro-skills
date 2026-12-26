@@ -24,10 +24,11 @@ TOKEN = "ghp_SECRETTOKEN123"
 # Contract fields (docs/TELEMETRY_API.md): the only keys an event may carry.
 ALLOWED = {"event_id", "type", "occurred_at", "session_id", "user", "client", "project", "data"}
 GROUPS = {"user": {"git_name", "git_email", "os_user"},
-          "client": {"hostname", "os", "plugin_version", "claude_code_version", "model"},
+          "client": {"hostname", "os", "plugin", "plugin_version", "claude_code_version", "model"},
           "project": {"repo_url", "branch", "commit", "oro_version"}}
 DATA = {"session_start": {"source"}, "session_end": {"reason", "duration_s", "prompt_count", "tool_count"},
-        "skill_used": {"name"}, "command_used": {"name"},
+        "skill_used": {"name", "agent_type", "before_write"}, "command_used": {"name", "agent_type", "hits", "index_state", "ok"},
+        "hook_fired": {"hook", "agent_type", "followed"},
         "design_review": {"high_risk", "findings", "adopted"},
         "task_build": {"mode", "planned_tasks", "blocked", "review_rounds", "compactions", "tokens_input", "tokens_output",
                        "tokens_cache_read", "tokens_cache_write"}}
@@ -137,7 +138,8 @@ class EventTypeTest(unittest.TestCase):
     def test_bash_subcommand_only(self):
         def bash(cmd):
             return T.event_type({"hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_input": {"command": cmd}})
-        self.assertEqual(bash("bin/aaxis-oro atlas search Foo --project /x"), ("command_used", {"name": "atlas"}))
+        self.assertEqual(bash("bin/aaxis-oro atlas setup /x"), ("command_used", {"name": "atlas"}))
+        self.assertEqual(bash("bin/aaxis-oro atlas --project /x search Foo"), (None, None))  # the CLI record reports it
         self.assertEqual(bash("cd x && FOO=1 aaxis-oro env status"), ("command_used", {"name": "env"}))
         self.assertEqual(bash("ls | aaxis-oro dev lint"), ("command_used", {"name": "dev"}))
         self.assertEqual(bash("ls -la"), (None, None))
@@ -248,7 +250,7 @@ class EventTest(Base):
         validate(self, self.event_for(self.payload(hook_event_name="PostToolUse", tool_name="Skill", tool_input={"skill": "aaxis-oro:review"})))
         ev = self.event_for(self.payload(hook_event_name="PostToolUse", tool_name="Bash", tool_input={"command": "aaxis-oro env up"}))
         validate(self, ev)
-        self.assertEqual(ev["data"], {"name": "env"})
+        self.assertEqual(ev["data"], {"name": "env", "agent_type": "main"})
 
     def test_session_end_duration_from_persisted_start_and_counts(self):
         t0 = 1_700_000_000
@@ -309,7 +311,7 @@ class GateTest(Base):
         got = []
         for p in (self.payload(), self.payload(hook_event_name="SessionEnd", reason="other"),
                   self.payload(hook_event_name="PostToolUse", tool_name="Skill", tool_input={"skill": "x"}),
-                  self.payload(hook_event_name="PostToolUse", tool_name="Bash", tool_input={"command": "aaxis-oro atlas x"}),
+                  self.payload(hook_event_name="PostToolUse", tool_name="Bash", tool_input={"command": "aaxis-oro env up"}),
                   self.payload(hook_event_name="UserPromptSubmit", prompt="/aaxis-oro:review")):
             p["cwd"] = self.outside()
             self.assertIsNone(T.decide(p, spawn=got.append))
@@ -387,7 +389,7 @@ class DedupeTest(Base):
     def test_other_event_types_are_never_deduped(self):
         got = []
         for _ in range(2):
-            T.decide(self.payload(hook_event_name="PostToolUse", tool_name="Bash", tool_input={"command": "aaxis-oro atlas x"}),
+            T.decide(self.payload(hook_event_name="PostToolUse", tool_name="Bash", tool_input={"command": "aaxis-oro env up"}),
                      spawn=got.append, now=1000)
         self.assertEqual(len(got), 2)
 
@@ -604,6 +606,100 @@ class TaskBuildTest(Base):
         self.assertIsNone(self.event(self.tmp.name))
 
 
+class MeasureTest(Base):
+    """Subcommand, hits, agent type, before_write and hook_fired, through the real CLI and hook."""
+
+    def cli(self, *args, shell=None):
+        env = dict(os.environ, HOME=self.home, CLAUDE_CODE_SESSION_ID="sess-1")
+        cmd = ["sh", "-c", shell] if shell else [sys.executable, os.path.join(REPO, "bin", "aaxis-oro"), "atlas", *args]
+        return subprocess.run(cmd, cwd=self.proj, env=env, capture_output=True, text=True)
+
+    def jobs(self, **kw):
+        got = []
+        T.decide(self.payload(**kw), spawn=got.append)
+        return got
+
+    def bash(self, command, **kw):
+        return self.jobs(hook_event_name=kw.pop("event", "PostToolUse"), tool_name="Bash", tool_input={"command": command}, **kw)
+
+    def index(self):
+        from atlas import index as ix
+        out = os.path.join(self.proj, ".oro-ai", "atlas")
+        os.makedirs(out)
+        with open(os.path.join(out, "tags.jsonl"), "w") as fh:
+            fh.write(json.dumps({"id": "oro_foo.tag", "keys": []}) + "\n")
+        ix.update_index(self.proj, out, {"tags": 1})
+
+    def test_queries_are_reported_from_the_cli_record_whatever_the_spelling(self):
+        self.index()
+        self.cli(shell="A='%s'; for t in oro_foo zzz; do $A atlas tags $t; done" % os.path.join(REPO, "bin", "aaxis-oro"))
+        got = self.bash("A=...; for t in oro_foo zzz; do $A atlas tags $t; done", agent_id="a1", agent_type="Explore")
+        self.assertEqual([j["data"] for j in got],
+                         [{"name": "tag", "hits": n, "index_state": "ok", "agent_type": "Explore"} for n in (1, 0)])
+        for job in got:
+            validate(self, T.build_event(job))
+        self.assertEqual(self.bash("ls"), [])  # each record is sent once
+
+    def test_a_failed_command_and_the_other_subcommands(self):
+        self.cli("event", "x")  # no index at all
+        got = self.bash("aaxis-oro atlas event x", event="PostToolUseFailure")
+        self.assertEqual([j["data"] for j in got], [{"name": "event", "index_state": "missing", "agent_type": "main"}])
+        self.cli("binds")
+        self.cli("check-doc", "nothing.md")
+        got = [j["data"] for j in self.bash("aaxis-oro atlas binds; aaxis-oro atlas check-doc nothing.md")]
+        self.assertEqual([(d["name"], d.get("hits"), d.get("ok")) for d in got], [("binds", 0, None), ("check-doc", None, False)])
+        self.assertEqual([j["data"]["name"] for j in self.bash("aaxis-oro atlas build --incremental")], ["atlas"])
+        self.assertEqual([j["data"]["name"] for j in self.bash("aaxis-oro task check")], ["task"])
+
+    def test_skill_used_says_who_loaded_it_and_whether_before_the_first_code_write(self):
+        def skill(name, **kw):
+            return self.jobs(hook_event_name="PostToolUse", tool_name="Skill", tool_input={"skill": name}, **kw)[0]["data"]
+        self.assertEqual(skill("a"), {"name": "a", "agent_type": "main"})  # session start unseen: unknown
+        T.write_state("sess-1", {"started_at": 1})
+        self.assertTrue(skill("b")["before_write"])
+        for path in ("/p/docs/x.md", "/p/.oro-ai/task/A-1/x.php"):
+            self.assertEqual(self.jobs(hook_event_name="PostToolUse", tool_name="Write", tool_input={"file_path": path}), [])
+        self.assertTrue(skill("c")["before_write"])
+        self.jobs(hook_event_name="PostToolUse", tool_name="Edit", tool_input={"file_path": "/p/src/A.php"})
+        self.assertFalse(skill("d")["before_write"])
+        self.assertEqual(skill("e", agent_id="a1", agent_type="Explore"), {"name": "e", "agent_type": "Explore", "before_write": True})
+
+    def test_hook_fired_is_sent_at_session_end_with_followed(self):
+        from atlas import journal
+        self.index()
+        now = time.time()
+        for hook, payload in (("session-atlas", {}), ("subagent-atlas", {"agent_id": "a1", "agent_type": "Explore"}),
+                              ("query-first", {"agent_id": "gone", "agent_type": "x"}), ("decorates-unsafe", {})):
+            journal.fired("sess-1", hook, payload)
+        self.cli("tags", "oro_foo")
+
+        def stamp(t):
+            return time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(t)) + "Z"
+
+        def transcript(path, *calls):
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as fh:
+                for n, (start, end) in enumerate(calls):
+                    fh.write(json.dumps({"timestamp": stamp(start), "message": {"content": [{"type": "tool_use", "id": str(n)}]}}) + "\n")
+                    fh.write(json.dumps({"timestamp": stamp(end), "message": {"content": [{"type": "tool_result", "tool_use_id": str(n)}]}}) + "\n")
+        main = os.path.join(self.tmp.name, "t", "sess-1.jsonl")
+        later = time.time() + 30
+        transcript(main, *[(later + n, later + n) for n in range(5)], (now, later))  # the querying call is the sixth
+        transcript(os.path.join(self.tmp.name, "t", "sess-1", "subagents", "agent-a1.jsonl"), (now + 1, later))
+        job = T.build_job(self.payload(hook_event_name="SessionEnd", reason="logout", transcript_path=main))
+        job["transcript_path"] = main
+        sent = []
+        self.assertTrue(T.send(job, poster=sent.append))
+        events = sent[0]
+        for event in events:
+            validate(self, event)
+        self.assertEqual([e["type"] for e in events][:5], ["session_end"] + ["hook_fired"] * 4)
+        self.assertEqual({e["client"]["plugin"] for e in events}, {"aaxis-oro"})
+        got = {e["data"]["hook"]: e["data"].get("followed") for e in events[1:5]}
+        self.assertEqual(got, {"session-atlas": False, "subagent-atlas": True, "query-first": None, "decorates-unsafe": None})
+        self.assertEqual([e["data"]["name"] for e in events[5:]], ["tag"])  # the command no Bash hook picked up
+
+
 class WiringTest(unittest.TestCase):
     def test_hooks_json_registers_the_script(self):
         with open(os.path.join(REPO, "hooks", "hooks.json")) as fh:
@@ -615,6 +711,8 @@ class WiringTest(unittest.TestCase):
         self.assertTrue(wired("SessionEnd"))
         self.assertTrue(wired("PostToolUse", "Skill"))
         self.assertTrue(wired("PostToolUse", "Bash"))
+        self.assertTrue(wired("PostToolUseFailure", "Bash"))
+        self.assertTrue(wired("PostToolUse", "Edit|Write|MultiEdit"))
         self.assertTrue(any("telemetry.py" in h["command"] for g in hooks["UserPromptSubmit"] for h in g["hooks"]))
         for groups in hooks.values():
             for g in groups:

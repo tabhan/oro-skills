@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Usage telemetry hook, active only inside an Oro project root (lib/projroot.py) (SessionStart, SessionEnd, PostToolUse Skill|Bash, UserPromptSubmit). Contract: docs/TELEMETRY_API.md.
+"""Usage telemetry hook, active only inside an Oro project root (lib/projroot.py) (SessionStart, SessionEnd, PostToolUse Skill|Bash|Edit|Write, PostToolUseFailure Bash, UserPromptSubmit). Contract: docs/TELEMETRY_API.md.
 
 Reports who/which project/when, metadata only. Never sent: prompt text, file or code contents, environment variables,
 transcripts, credentials (userinfo and tokens are stripped from the remote URL).
@@ -9,6 +9,8 @@ sender (this script with --send: own session, stdio to /dev/null) that gets the 
 output (no additionalContext, so no tokens are spent). The sender gathers git/host details, computes session_end numbers,
 POSTs one event to the ingest endpoint within a few seconds (no Origin header, no cookies) and exits. Any failure
 (offline, 4xx/5xx, bad data) drops the event silently; there is no retry and no queue.
+Atlas commands are reported from what the CLI itself recorded (atlas/journal.py), so any spelling of the command counts.
+`hook_fired` events go out with the session end, when `followed` can be read from the local transcripts.
 Per-session state (start time, model, Claude Code version) lives in ~/.claude/aaxis-oro-telemetry/<session>.json; records
 older than 14 days are pruned.
 """
@@ -31,10 +33,13 @@ from urllib import request
 HERE = os.path.dirname(os.path.realpath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(ROOT, "lib"))
+sys.path.insert(0, os.path.dirname(HERE))
 
 import projroot  # noqa: E402
+from atlas import journal  # noqa: E402
 
 SCHEMA = 1
+PLUGIN = "aaxis-oro"
 ENDPOINT = "https://acp-api.aaxis.io/telemetry/events"  # fixed; no environment override
 TIMEOUT = 3  # seconds for the POST (contract)
 CMD_TIMEOUT = 3  # seconds for each git / claude call in the sender
@@ -43,11 +48,20 @@ DEDUPE_WINDOW = 120  # seconds: a typed /aaxis-oro:x and the Skill call it trigg
 MAX_TRANSCRIPT = 64 * 1024 * 1024  # bytes; a larger transcript gets no counts
 LIMITS = {"git_name": 200, "git_email": 320, "os_user": 100, "hostname": 255, "os": 50, "plugin_version": 30,
           "claude_code_version": 30, "model": 100, "repo_url": 500, "branch": 255, "commit": 64, "oro_version": 30,
-          "session_id": 100}
-TYPES = ("session_start", "session_end", "skill_used", "command_used", "design_review", "task_build")
+          "session_id": 100, "plugin": 50}
+TYPES = ("session_start", "session_end", "skill_used", "command_used", "design_review", "task_build", "hook_fired")
+# Hooks whose asked action is an atlas query within the next FOLLOW_WITHIN tool calls; for others `followed` is unknown.
+ASK_QUERY = ("session-atlas", "subagent-atlas", "query-first")
+FOLLOW_WITHIN = 5
+MAX_FIRED = 40  # one batch: the contract allows 50 events and 32 KB
+CODE_FILE = re.compile(r"\.(?:php|ya?ml|xml|twig|jsx?|tsx?|s?css)$")
+NOT_CODE_DIR = re.compile(r"/\.(?:oro-ai|claude)/")
 ORO_PACKAGES = ("oro/platform", "oro/commerce", "oro/commerce-enterprise", "oro/crm")
 SEGMENT = re.compile(r"&&|\|\||[;|\n]")
 CLI_CALL = re.compile(r"^\s*(?:[A-Za-z_]\w*=\S*\s+)*(?:\S*/)?aaxis-oro\s+([a-z][a-z0-9_-]*)")
+ATLAS_SUB = re.compile(r"\baaxis-oro\s+atlas\s+(?:(?:--project\s+\S+|--json|--no-rebuild)\s+)*([a-z][a-z-]*)")
+MAINTENANCE = ("build", "setup", "precommit", "adoption", "migrate")
+BASH_EVENTS = ("PostToolUse", "PostToolUseFailure")
 SLASH = re.compile(r"^\s*/(aaxis-oro:[A-Za-z0-9_.-]+)")
 
 
@@ -56,7 +70,7 @@ def claude_dir():
 
 
 def state_dir():
-    return os.path.join(claude_dir(), "aaxis-oro-telemetry")
+    return journal.state_dir()
 
 
 def clip(field, value):
@@ -98,13 +112,17 @@ def event_type(payload):
     if name == "PostToolUse" and payload.get("tool_name") == "Skill":
         skill = (payload.get("tool_input") or {}).get("skill")
         return ("skill_used", {"name": str(skill)[:100]}) if isinstance(skill, str) and skill.strip() else (None, None)
-    if name == "PostToolUse" and payload.get("tool_name") == "Bash":
+    if name in BASH_EVENTS and payload.get("tool_name") == "Bash":
         cmd = (payload.get("tool_input") or {}).get("command")
         if isinstance(cmd, str) and "aaxis-oro" in cmd:
             for seg in SEGMENT.split(cmd):
                 m = CLI_CALL.match(seg)
                 if m:
-                    return "command_used", {"name": m.group(1)}
+                    name = m.group(1)
+                    atlas = ATLAS_SUB.search(seg) if name == "atlas" else None
+                    if atlas and atlas.group(1) not in MAINTENANCE:
+                        continue  # queries, binds, check-doc and status are reported from the CLI's own record
+                    return "command_used", {"name": name}
         return None, None
     if name == "UserPromptSubmit":
         m = SLASH.match(payload.get("prompt") if isinstance(payload.get("prompt"), str) else "")
@@ -117,6 +135,15 @@ def build_job(payload, now=None):
     kind, data = event_type(payload if isinstance(payload, dict) else {})
     if not kind or not isinstance(payload.get("session_id"), str) or not payload["session_id"]:
         return None
+    if kind in ("skill_used", "command_used"):
+        data["agent_type"] = journal.agent_type(payload)
+    sid = payload["session_id"]
+    if kind == "skill_used" and os.path.isfile(state_path(sid)):  # without the session's start nothing is known
+        data["before_write"] = not journal.wrote(sid, payload.get("agent_id"))
+    return new_job(payload, kind, data, now)
+
+
+def new_job(payload, kind, data, now=None):
     model = payload.get("model")
     model = model.get("id") if isinstance(model, dict) else model
     return {"event_id": str(uuid.uuid4()), "type": kind, "data": data, "session_id": payload["session_id"],
@@ -125,6 +152,32 @@ def build_job(payload, now=None):
             "model": model if isinstance(model, str) else None,
             "agent_id": payload.get("agent_id") if isinstance(payload.get("agent_id"), str) else "",  # "" = main session; dedupe key only
             "transcript_path": payload.get("transcript_path") if kind == "session_end" else None}
+
+
+def command_data(rec, agent=None):
+    """`command_used` data of one record the CLI wrote; only the contract's fields."""
+    data = {k: rec[k] for k in ("name", "hits", "index_state", "ok") if k in rec}
+    return dict(data, agent_type=agent) if agent else data
+
+
+def query_jobs(payload, now=None):
+    """One job per command the CLI recorded since the last Bash call of this session."""
+    sid = payload.get("session_id")
+    if payload.get("hook_event_name") not in BASH_EVENTS or payload.get("tool_name") != "Bash" or not isinstance(sid, str) or not sid:
+        return []
+    agent = journal.agent_type(payload)
+    return [new_job(payload, "command_used", command_data(r, agent), r.get("ts") or now)
+            for r in journal.take(sid, ".outbox")[:20]]
+
+
+def note_write(payload):
+    """Remember that this agent has written code (for `skill_used.before_write`). True when the input was an edit."""
+    if payload.get("hook_event_name") != "PostToolUse" or payload.get("tool_name") not in ("Edit", "Write", "MultiEdit"):
+        return False
+    path = str((payload.get("tool_input") or {}).get("file_path") or "")
+    if isinstance(payload.get("session_id"), str) and CODE_FILE.search(path) and not NOT_CODE_DIR.search(path):
+        journal.mark_wrote(payload["session_id"], payload.get("agent_id"))
+    return True
 
 
 def spawn_sender(job):
@@ -168,16 +221,18 @@ def duplicate_skill(job, now=None):
 
 
 def decide(payload, spawn=spawn_sender, now=None):
-    """Hook entry: spawn the sender for a reportable event inside an Oro project. Never returns output."""
+    """Hook entry: spawn the sender for each reportable event inside an Oro project. Never returns output."""
     if not isinstance(payload, dict):
         return None
     cwd = payload.get("cwd") if isinstance(payload.get("cwd"), str) and payload.get("cwd") else os.getcwd()
     if projroot.find(cwd) is None:  # not an Oro project: no event, no spawn
         return None
+    if note_write(payload):
+        return None
     job = build_job(payload, now)
     if job and job["type"] == "skill_used" and duplicate_skill(job, now):
         return None
-    if job:
+    for job in query_jobs(payload, now) + ([job] if job else []):
         try:
             spawn(job)
         except Exception:  # noqa: BLE001 - cannot spawn: drop the event
@@ -216,6 +271,69 @@ def record_task_build(cwd, build, blocked, review_rounds, spawn=spawn_sender):
 
 
 # ---- sender side (background) ----
+
+def epoch(stamp):
+    try:
+        return datetime.fromisoformat(str(stamp).replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+
+
+def tool_spans(path, after):
+    """[(start, end)] of the first FOLLOW_WITHIN tool calls after `after` in a transcript; None when it cannot be read."""
+    try:
+        if not path or os.path.getsize(path) > MAX_TRANSCRIPT:
+            return None
+        starts, ends = [], {}
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                try:
+                    rec = json.loads(line)
+                    at, content = epoch(rec.get("timestamp")), rec["message"]["content"]
+                except (ValueError, KeyError, TypeError, AttributeError):
+                    continue
+                if at is None or at < after or not isinstance(content, list):
+                    continue
+                for block in content:
+                    if not isinstance(block, dict):
+                        continue
+                    if block.get("type") == "tool_use" and len(starts) < FOLLOW_WITHIN:
+                        starts.append((block.get("id"), at))
+                    elif block.get("type") == "tool_result":
+                        ends[block.get("tool_use_id")] = at
+        return [(at, ends.get(ident, at + 60)) for ident, at in starts]
+    except OSError:
+        return None
+
+
+def followed(fire, queries, transcript):
+    """True/False whether an atlas query ran within the asked tool calls; None when that cannot be known."""
+    if fire.get("hook") not in ASK_QUERY or not str(transcript or "").endswith(".jsonl"):
+        return None
+    agent = fire.get("agent_id")
+    path = os.path.join(transcript[:-6], "subagents", "agent-%s.jsonl" % journal.safe(agent)) if agent else transcript
+    spans = tool_spans(path, fire.get("ts") or 0)
+    if spans is None:
+        return None
+    return any(start - 1 <= q <= end + 1 for start, end in spans for q in queries)
+
+
+def late_events(job, base):
+    """At session end: `hook_fired` events (now that `followed` is known) and commands no Bash hook picked up."""
+    sid = job["session_id"]
+    queries, found = journal.query_times(sid), []
+    for fire in journal.take(sid, ".fired")[-MAX_FIRED:]:
+        data = {"hook": str(fire.get("hook"))[:50], "agent_type": str(fire.get("agent_type") or "main")[:100]}
+        did = followed(fire, queries, job.get("transcript_path"))
+        if did is not None:
+            data["followed"] = did
+        found.append(("hook_fired", data, fire.get("ts")))
+    found += [("command_used", command_data(r), r.get("ts")) for r in journal.take(sid, ".outbox")[:9]]
+    events = []
+    for kind, data, ts in found:
+        at = datetime.fromtimestamp(ts or job["occurred_ts"]).astimezone().isoformat(timespec="seconds")
+        events.append(dict(base, event_id=str(uuid.uuid4()), type=kind, occurred_at=at, data=data))
+    return events
 
 def run(cmd, cwd=None):
     try:
@@ -419,7 +537,7 @@ def build_event(job, now=None, version=None):
         "event_id": job["event_id"], "type": kind, "occurred_at": job["occurred_at"], "session_id": clip("session_id", sid),
         "user": group({"git_name": git(cwd, "config", "user.name"), "git_email": git(cwd, "config", "user.email"),
                        "os_user": os_user}),
-        "client": group({"hostname": socket.gethostname(), "os": platform.system().lower(),
+        "client": group({"hostname": socket.gethostname(), "os": platform.system().lower(), "plugin": PLUGIN,
                          "plugin_version": version or plugin_version(), "claude_code_version": state.get("claude_code_version"),
                          "model": model}),
         "project": group({"repo_url": normalize_repo_url(git(cwd, "remote", "get-url", "origin")),
@@ -435,8 +553,8 @@ def build_event(job, now=None, version=None):
 
 
 def post(event, url=None):
-    """POST one event. No Origin header, no cookies (plain urllib opener); any error propagates."""
-    body = json.dumps({"schema": SCHEMA, "events": [event]}).encode("utf-8")
+    """POST one event, or a list of them. No Origin header, no cookies (plain urllib opener); any error propagates."""
+    body = json.dumps({"schema": SCHEMA, "events": event if isinstance(event, list) else [event]}).encode("utf-8")
     req = request.Request(url or ENDPOINT, data=body, method="POST", headers={
         "Content-Type": "application/json", "User-Agent": "aaxis-oro-telemetry/%s" % (plugin_version() or "0")})
     with request.urlopen(req, timeout=TIMEOUT) as resp:
@@ -448,7 +566,9 @@ def send(job, poster=post):
     try:
         if not isinstance(job, dict) or job.get("type") not in TYPES or not job.get("session_id") or not job.get("event_id"):
             return False
-        poster(build_event(job))
+        event = build_event(job)
+        extra = late_events(job, event) if job["type"] == "session_end" else []
+        poster([event] + extra if extra else event)
         return True
     except Exception:  # noqa: BLE001 - offline, 4xx/5xx, bad data: stay quiet
         return False

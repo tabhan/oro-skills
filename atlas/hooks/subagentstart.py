@@ -27,6 +27,7 @@ def decide(payload):
     elif root and c.index_state(root) != "missing":
         text = TEXT % {"atlas": ATLAS, "root": root}
         out = {"hookSpecificOutput": {"hookEventName": "SubagentStart", "additionalContext": c.clip(text, 900)}}
+        c.journal.fired(payload.get("session_id"), "subagent-atlas", payload)
         verdict = "inject"
     return out, verdict
 

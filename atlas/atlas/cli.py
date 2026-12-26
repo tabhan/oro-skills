@@ -33,6 +33,8 @@ CANONICAL = {v: k for k, v in PLURALS.items()}
 
 # Commands that count as a query for the edit gate.
 QUERY_SUBS = frozenset(SHARDS) | {"search", "notes"}
+# Commands reported to telemetry with their subcommand name (the maintenance ones count as plain `atlas`).
+REPORTED_SUBS = QUERY_SUBS | {"binds", "check-doc", "status"}
 
 
 PRIMARY_FIELDS = ("id", "keys", "file")
@@ -279,6 +281,7 @@ def _query(root, out_dir, args, out):
         render_text(rows, query, "all shards" if args.cmd == "search" else shards[0], args.cmd == "search", out, rollups, attached)
         if not rows and args.cmd == "unsafe":
             out.write(_unsafe_hint(out_dir, query) + "\n")
+    args.hits = sum(len(hits) for _, hits, _ in rows)
     return shards, (0 if rows else 1)
 
 
@@ -305,6 +308,7 @@ def run_notes(root, out_dir, args, out):
     elif args.anchored:
         found = [n for n in found if n["surface"] == "anchored"]
     limit = args.limit or (notesindex.ALWAYS_CAP if (args.always or not term) else 5)
+    args.hits = len(found[:limit])
     if args.json:
         json.dump({"query": term, "total": len(found), "notes": found[:limit]}, out, ensure_ascii=False)
         out.write("\n")
@@ -351,6 +355,18 @@ def run_check_doc(root, args, out):
     return 1 if found else 0
 
 
+def index_state(root, out_dir, reasons=None):
+    """'ok', 'stale' (usable), 'unusable' or 'missing', as telemetry reports it."""
+    try:
+        if not index.read_index(out_dir):
+            return "missing"
+        reasons = index.stale_reasons(root, out_dir) if reasons is None else reasons
+    except (ValueError, OSError, AttributeError, TypeError):
+        return "unusable"
+    seen = {r for rs in reasons.values() for r in rs}
+    return "unusable" if seen & index.HARD_REASONS else "stale" if seen else "ok"
+
+
 def main(argv=None, out=None):
     record = out is None  # a caller that captures the output (review check) is not a query of the agent
     out = out or sys.stdout
@@ -369,7 +385,7 @@ def main(argv=None, out=None):
         return adoption.main()
     args = build_parser().parse_args(argv)
     args.cmd = CANONICAL.get(args.cmd, args.cmd)
-    code = 0
+    code, args.hits, reasons, root = 0, None, None, None
     try:
         root = require_project_root(args.project)
         out_dir = atlas_dir(root)
@@ -383,14 +399,15 @@ def main(argv=None, out=None):
         if args.cmd == "notes":
             code = run_notes(root, out_dir, args, out)
         elif args.cmd == "binds":
-            run_binds(root, out_dir, args, out)
+            args.hits = run_binds(root, out_dir, args, out)
         elif args.cmd == "check-doc":
             code = run_check_doc(root, args, out)
         elif args.cmd == "status":
             code = run_status(root, out_dir, out, args.json, args.quiet)
         else:
             used, code = _query(root, out_dir, args, out)
-            line = index.stale_line(root, out_dir, used)
+            reasons = index.stale_reasons(root, out_dir)
+            line = index.stale_line(root, out_dir, reasons={n: r for n, r in reasons.items() if n in used})
             if line:
                 sys.stderr.write(line + "\n")
         if record and args.cmd in QUERY_SUBS:
@@ -401,4 +418,8 @@ def main(argv=None, out=None):
     except NotOroProject as exc:
         sys.stderr.write("aaxis-oro: %s\n" % exc)
         code = 64
+    if record and root and args.cmd in REPORTED_SUBS:
+        journal.log_command(args.cmd, query=args.cmd in QUERY_SUBS and args.hits is not None, hits=args.hits,
+                            index_state=index_state(root, atlas_dir(root), reasons),
+                            ok=code == 0 if args.cmd == "check-doc" else None)
     return code

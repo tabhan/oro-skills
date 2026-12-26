@@ -95,7 +95,7 @@ def decide(payload):
     elif tool in ("Edit", "Write", "MultiEdit") and WATCHED.search(path):
         root = c.project_root(path)
         if root:
-            out, verdict = analyse(root, path, tool, ti, payload.get("session_id"))
+            out, verdict = analyse(root, path, tool, ti, payload)
     return out, verdict, path
 
 
@@ -112,7 +112,12 @@ def enforcement_reason(root, path, state, session_id):
     return found
 
 
-def analyse(root, path, tool, ti, session_id=None):
+# Check id -> short fixed hook name reported as `hook_fired`.
+FIRED_AS = {"atlas-query-first": "query-first", "atlas-index-fresh": "index-unusable", "decorates-unsafe-target": "decorates-unsafe"}
+
+
+def analyse(root, path, tool, ti, payload):
+    session_id = payload.get("session_id")
     new, old = added_text(tool, ti)
     state = c.index_state(root)
     notes, reason, decision, user_msg = [], None, None, None
@@ -141,6 +146,7 @@ def analyse(root, path, tool, ti, session_id=None):
         decision, text = c.gate(root, check_id, why, session_id, tool, path)
         if decision:
             reason = text
+            c.journal.fired(session_id, FIRED_AS[check_id], payload)
             break
         notes.append(text)
     reason = reason if decision else None
