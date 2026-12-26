@@ -56,11 +56,25 @@ class BindsTest(unittest.TestCase):
         write(self.root, ".claude/rules/naming.md", "# Name bundles after the business domain\n")
         lines = self.binds()
         self.assertEqual([l.split(" | ")[0] for l in lines],
-                         ["ADR-0001"] + ["REVIEW-%d" % n for n in range(1, 8)] + ["RULE-1", "RULE-naming", "pending", "prices"])
+                         ["ADR-0001"] + ["REVIEW-%d" % n for n in range(1, 8)] + ["RULE-skus-are-upper-case", "RULE-naming", "pending", "prices"])
         self.assertEqual(lines[0], "ADR-0001 | accepted | Queue: Use the Oro message queue. | docs/adr/0001-queue.md")
         self.assertEqual(lines[-2], "pending | open | Which search engine | .oro-ai/notes/pending.md")
         self.assertEqual(lines[-1], "prices | accepted | Prices come from ERP / never edit | .oro-ai/notes/prices.md")
         self.assertTrue(all(len(l) < 300 and l.count(" | ") == 3 for l in lines), lines)
+
+    def test_ids_hold_no_space_stay_put_and_are_citable(self):
+        write(self.root, "CLAUDE.md", "## Rules\n\n- Never edit vendor code.\n- Never edit vendor code.\n")
+        write(self.root, ".claude/rules/code style.md", "# Keep it short\n")
+        write(self.root, ".oro-ai/notes/price source.md", NOTE % ("ERP", "decision", ""))
+        write(self.root, "docs/specs/Order Export/spec.md", "- BR-1: Nightly only.\n")
+        ids = [l.split(" | ")[0] for l in self.binds("Order Export")]
+        self.assertEqual(ids, ["RULE-never-edit-vendor-code", "RULE-never-edit-vendor-code-2", "RULE-code-style",
+                               "price-source", "Order-Export/BR-1"])
+        write(self.root, "CLAUDE.md", "## Rules\n\n- A new first rule.\n- Never edit vendor code.\n")
+        self.assertIn("RULE-never-edit-vendor-code", [l.split(" | ")[0] for l in self.binds()])
+        plan = os.path.join(self.root, "plan.md")
+        write(self.root, "plan.md", "## Binding records\n\n" + "".join("- %s: x\n" % i for i in ids if "vendor-code-2" not in i))
+        self.assertEqual(cli.main(["check-doc", plan, "--project", self.root], out=io.StringIO()), 0)
 
     def test_a_module_adds_its_business_rules(self):
         write(self.root, "docs/specs/quoting.md", "# Quoting\n\n- BR-1: A quote expires after 30 days.\n| BR-2 | No zero price |\n")

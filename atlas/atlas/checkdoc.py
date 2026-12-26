@@ -13,7 +13,7 @@ NONE_APPLIES = re.compile(r"(?i)\bread\s+\d+\s*,\s*none appl(?:y|ies)\b")
 # Only unindented bullets and table rows name records; indented lines explain the entry above.
 ENTRY = re.compile(r"^(?:[-*+]|\d+\.|\|)\s*(.*)$")
 TABLE_RULE = re.compile(r"^\|[ \t:|-]*-[ \t:|-]*$")
-FIRST_TOKEN = re.compile(r"^[*_`\[\s]*([A-Za-z0-9][\w./-]*)")
+FIRST_TOKEN = re.compile(r"^[*_`\[\s]*([^\W_][\w./-]*)")
 ID_SHAPE = re.compile(r"^(?:ADR-\d+|REVIEW-\d+|RULE-[\w-]+|[\w.-]+/BR-[\w.-]+)$")
 ADR_MENTION = re.compile(r"\bADR-(\d{1,5})\b")
 CITED = re.compile(r"(?<![\w./@-])(/?(?:[\w.@-]+/)+[\w.@-]+\.[A-Za-z0-9]+|[\w@-][\w.@-]*\.(?:php|ya?ml|js|ts|twig|md|xml|scss)):(\d+)\b")

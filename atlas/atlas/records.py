@@ -24,6 +24,7 @@ ITEM = re.compile(r"^(?:[-*]|(\d+)\.)[ \t]+(.*)$")
 BR_LINE = re.compile(r"^[ \t]*(?:[-*|#]+[ \t]*)?\**(BR-[A-Za-z0-9.-]*\d+)\**[ \t]*[:|.\u2014-]*[ \t]*(.*)$")
 SPEC_DIRS = ("docs/specs", "docs/sdlc/specs")
 LINE_MAX = 160
+SLUG_MAX = 40
 NONE_LINE = "no binding records in this project (ADRs, standing rules, open decisions)"
 
 
@@ -34,6 +35,22 @@ def one_line(text):
         sentence = re.match(r"^(.{20,%d}?[.;])\s" % LINE_MAX, flat)
         flat = sentence.group(1) if sentence else flat[:LINE_MAX - 3].rstrip() + "..."
     return flat
+
+
+def slug(text):
+    """An ID part: word characters, dots and dashes only, so it is one token wherever it is cited."""
+    return re.sub(r"[^\w.-]+", "-", str(text)).strip("-.")
+
+
+def rule_id(text, seen):
+    """`RULE-<slug of the rule's first words>`: adding or moving a rule leaves the others alone. `-2`, ... on a clash."""
+    base = "RULE-" + (slug(re.sub(r"[*`]", "", text).lower().replace(".", " "))[:SLUG_MAX].rstrip("-") or "rule")
+    ident, n = base, 1
+    while ident in seen:
+        n += 1
+        ident = "%s-%d" % (base, n)
+    seen.add(ident)
+    return ident
 
 
 def record(ident, status, decision, path):
@@ -93,7 +110,7 @@ def _items(text):
 
 
 def rules(root):
-    out, seq = [], 0
+    out, seen = [], set()
     for name in ("CLAUDE_project.md", "CLAUDE.md"):
         text = read_text(os.path.join(root, name))
         for heading, block, number, body in _items(text):
@@ -103,13 +120,14 @@ def rules(root):
             if block == "review-rules":
                 out.append(record("REVIEW-%s" % number, "standing", body, name))
             else:
-                seq += 1
-                out.append(record("RULE-%d" % seq, "standing", body, name))
-    for path in sorted(glob.glob(os.path.join(root, ".claude", "rules", "**", "*.md"), recursive=True)):
+                out.append(record(rule_id(body, seen), "standing", body, name))
+    folder = os.path.join(root, ".claude", "rules")
+    for path in sorted(glob.glob(os.path.join(folder, "**", "*.md"), recursive=True)):
         text = re.sub(r"\A---\n.*?\n---\n", "", read_text(path), flags=re.S)
         first = next((l.lstrip("# ").strip() for l in text.splitlines() if l.strip()), "")
         if first:
-            out.append(record("RULE-%s" % os.path.basename(path)[:-3], "standing", first, os.path.relpath(path, root)))
+            name = os.path.relpath(path, folder)[:-3].replace(".", "-")
+            out.append(record(rule_id(name, seen), "standing", first, os.path.relpath(path, root)))
     return out
 
 
@@ -118,7 +136,7 @@ def notes(root, version=None):
     for note in notesindex.read_notes(root)[0]:
         standing = note["kind"] == "decision" or (note["kind"] == "gotcha" and note["declared"] == "always")
         if standing and notesindex.is_active(note, version):
-            out.append(record(note["id"], note.get("status") or "accepted", note["title"],
+            out.append(record(slug(note["id"]), note.get("status") or "accepted", note["title"],
                               os.path.join(notesindex.NOTES_DIR, note["id"] + ".md")))
     return out
 
@@ -142,7 +160,7 @@ def business_rules(root, module=None):
         stem = os.path.basename(os.path.dirname(path)) if stem.lower() in ("readme", "spec", "index") else stem
         for n, line in enumerate(read_text(path).splitlines(), 1):
             m = BR_LINE.match(line)
-            ident = m and "%s/%s" % (stem, m.group(1).rstrip("."))
+            ident = m and "%s/%s" % (slug(stem), m.group(1).rstrip("."))
             if ident and ident not in seen and m.group(2).strip():
                 seen.add(ident)
                 out.append(record(ident, "accepted", m.group(2).strip(" |"), "%s:%d" % (rel, n)))
