@@ -75,6 +75,16 @@ class QueryFirstTest(EnforceBase):
         self.query(sid="")
         self.assertIsNone(self.decision(self.edit_ext(sid="other")))
 
+    def test_only_an_answered_query_opens_the_gate(self):
+        for args in (["notes", "--lint"], ["notes"], ["event", "x"]):  # lint, and shards that are not built
+            self.query(*args)
+            self.assertEqual(self.decision(self.edit_ext()), "deny", args)
+        idx = os.path.join(self.root, ".oro-ai", "atlas")
+        for name in ("tags.jsonl", "unsafe.jsonl"):
+            os.remove(os.path.join(idx, name))
+        self.query("search", "x")  # no index to search
+        self.assertFalse(os.path.exists(os.path.join(self.home, ".claude", "atlas-hook-state", "s1.queried")))
+
     def test_a_capturing_caller_is_not_a_query(self):
         cli.main(["tags", "oro_foo", "--project", self.root], out=io.StringIO())
         self.assertEqual(self.decision(self.edit_ext()), "deny")

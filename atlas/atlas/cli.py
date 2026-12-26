@@ -308,7 +308,8 @@ def run_notes(root, out_dir, args, out):
     elif args.anchored:
         found = [n for n in found if n["surface"] == "anchored"]
     limit = args.limit or (notesindex.ALWAYS_CAP if (args.always or not term) else 5)
-    args.hits = len(found[:limit])
+    if os.path.isfile(store.shard_path(out_dir, "notes")):  # without the shard nothing was searched
+        args.hits = len(found[:limit])
     if args.json:
         json.dump({"query": term, "total": len(found), "notes": found[:limit]}, out, ensure_ascii=False)
         out.write("\n")
@@ -410,7 +411,7 @@ def main(argv=None, out=None):
             line = index.stale_line(root, out_dir, reasons={n: r for n, r in reasons.items() if n in used})
             if line:
                 sys.stderr.write(line + "\n")
-        if record and args.cmd in QUERY_SUBS:
+        if record and args.cmd in QUERY_SUBS and args.hits is not None:  # it answered, even with nothing
             journal.mark_queried(root)
     except AtlasError as exc:
         sys.stderr.write("atlas: %s\n" % exc)
