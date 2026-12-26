@@ -42,7 +42,7 @@ dev     lint | refresh [--all]       lint this plugin | refresh derived state af
 
 | Name | Use |
 |------|-----|
-| [atlas](atlas/) | Index of events, tags, services, grids, workflows, MQ, config, layouts, JS; `unsafe <Class>` before any `decorates:`. Query before reading `vendor/`. |
+| [atlas](atlas/) | Index of events, tags, services, grids, workflows, MQ, config, layouts, JS and the classes of `src/` (`code`); `binds` lists ADRs, project rules and decision notes; `check-doc` checks a plan; `unsafe <Class>` before any `decorates:`. Query before reading `vendor/`. |
 | [solutions](solutions/) | Task-indexed knowledge: dialog/content-widget forms, core service overrides (interceptor), entity schema/config, enums, datagrids, migrations, dev loop, Aaxis bundles. |
 | [e2e](e2e/) | Playwright-BDD authoring and run rules. |
 | [spec](spec/) | Spec per feature under `/spec`, AC ids, test tags, coverage reports. |
@@ -57,8 +57,8 @@ dev     lint | refresh [--all]       lint this plugin | refresh derived state af
 ## Hooks
 
 Shipped in `hooks/hooks.json`, never per project; each injects a few lines at most:
-SessionStart (atlas freshness, notes, version, open big-task build, legacy/memory migration prompts, outdated managed rule blocks, new-plugin-version auto-update), UserPromptSubmit and SubagentStart
-(atlas-first hints), PreToolUse (atlas/decorator checks on edits, Bash guard for the enforcement switch, memory-write
+SessionStart (atlas freshness, notes, version, open big-task build, legacy/memory migration prompts, outdated managed rule blocks, new-plugin-version auto-update), UserPromptSubmit (ticket process
+reminder) and SubagentStart (one atlas line), PreToolUse (atlas/decorator checks on edits, Bash guard for the enforcement switch, memory-write
 block, anchored notes), PostToolUse Bash, Stop (end-of-session reminders, supplementary-review gate).
 `ORO_ATLAS_ENFORCE=0` is a human-only escape hatch; Claude never sets it.
 
@@ -79,8 +79,10 @@ print nothing and exit 0. `install.sh` and `atlas setup --cleanup-only` do the s
 
 The plugin reports usage metadata to an internal AAXIS endpoint (`acp-api.aaxis.io`) so usage can be monitored: who
 (git name and email, OS user, hostname, OS), which project (repo URL without credentials, branch, commit, Oro version),
-when, and what (session start/end with duration and prompt/tool counts, skills used, `aaxis-oro` subcommands run), plus
-plugin and Claude Code versions and the model. It never sends prompt text, file or code contents, environment variables,
+when, and what (session start/end with duration and prompt/tool counts; skills used and whether before the first code
+write; `aaxis-oro` subcommands run, for atlas queries with the number of records returned and the index state; hooks
+that asked for something and whether it was done; main session or subagent type), plus the plugin name, plugin and
+Claude Code versions and the model. No query, search term, path or symbol is sent. It never sends prompt text, file or code contents, environment variables,
 transcripts or credentials. Telemetry is active only when the working directory is inside an Oro project (an application root with `bin/console` and `composer.lock`); anywhere else nothing is collected, spawned or sent. Sending runs in a detached background process, never delays a session and fails silently.
 Field list and format: `docs/TELEMETRY_API.md`.
 

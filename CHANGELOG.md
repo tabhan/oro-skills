@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.38.0
+
+Plans start from what exists and what binds them. `setup sync` is not needed: the rule blocks update themselves.
+
+- `atlas binds [module]`: every ADR, project coding rule, decision note and standing gotcha as one line; with a module
+  its `BR-n` lines. New `code` shard (`atlas code <term>`): classes and components of `src/`.
+- `atlas check-doc <file>`: a `## Binding records` section, cited record IDs that exist and are accepted, cited
+  `file:line` that exist. `task check` runs it on `plan.md`; an unwritten section only warns.
+- Plans and reviews require it (rule blocks rev 2): records that apply, per task "reuses `file:line`" or "new:
+  `<query>` found nothing"; both reviewers run `binds` and one query per new class. A stale index counts as usable.
+- Fix: the atlas command records its own query, so a quoted path, a variable, a loop or a query without hits opens the
+  edit gate.
+- Removed: the prompt nudge and the rebuild advice for subagents; the subagent text is one line.
+- Telemetry: subcommand, hits, index state, agent type, `before_write`, `hook_fired`, plugin name; a failed command is
+  counted too (`docs/TELEMETRY_API.md`; the ingest service has to accept the new fields and type).
+
 ## 0.37.1
 
 - Fix: the automatic block update writes a temp file and renames it over `CLAUDE_project.md`, so a failed write (full
